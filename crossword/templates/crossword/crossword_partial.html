@@ -1,86 +1,82 @@
-{% load static %}
-<div class="crossword-container">
-    {% if error_message %}
-        <div class="alert">
-            Failed to Generate Crossword
-            <div class= "dev-error-message">
-                Please try again later.
-                {% comment %} {{ error_message }} {% endcomment %}
-            </div>
-        </div>
-    {% else %}
-        <div class="left-side">
-            {{ crossword_grid|json_script:"solution-grid-data" }}
-            {{ across_clues|json_script:"across-clues-data" }}
-            {{ down_clues|json_script:"down-clues-data" }}
-            {{ category|json_script:"category-data" }}
-            {{ progress_grid|default:"[]"|json_script:"progress-grid-data" }}
-            {% if saved_id %}{{ saved_id|json_script:"saved-crossword-id" }}{% endif %}
-            <!-- List of Clues -->
-            <div class="wordList">
-                <div class="across-clues">
-                    <h3>ACROSS</h3>
-                    <ul>
-                        {% for clue in across_clues %}
-                            <li
-                                class="clue-item"
-                                data-direction="across"
-                                data-clue-number="{{ clue.number }}"
-                            >
-                                <strong>{{ clue.number }}.</strong> {{ clue.clue }}
-                            </li>
-                        {% endfor %}
-                    </ul>
-                </div>
-                <div class="down-clues">
-                    <h3>DOWN</h3>
-                    <ul>
-                        {% for clue in down_clues %}
-                            <li
-                                class="clue-item"
-                                data-direction="down"
-                                data-clue-number="{{ clue.number }}"
-                            >
-                                <strong>{{ clue.number }}.</strong> {{ clue.clue }}</li>
-                        {% endfor %}
-                    </ul>
-                </div>
-            </div>
-        </div>
-
-       <!-- Crossword Grid -->
-       <div class="grid">
-        <table class="crossword-table">
-            {% for row in crossword_grid %}
-                <tr>
-                    {% for cell in row %}
-                        {% if cell.letter == '-' %}
-                            <td class="black-square"></td>
-                        {% else %}
-                            <td
-                                class="white-square"
-                                data-across-number="{% if cell.across_number %}{{ cell.across_number }}{% endif %}"
-                                data-down-number="{% if cell.down_number %}{{ cell.down_number }}{% endif %}"
-                            >
-                                <div class="cell">
-                                    {% if cell.label %}
-                                        <span class="corner-number">{{ cell.label }}</span>
-                                    {% endif %}
-                                    <input
-                                        type="text"
-                                        maxlength="1"
-                                        class="crossword-input"
-                                        data-answer="{{ cell.letter|upper }}"
-                                        data-across-number="{% if cell.across_number %}{{ cell.across_number }}{% endif %}"
-                                        data-down-number="{% if cell.down_number %}{{ cell.down_number }}{% endif %}"
-                                    />
-                                </div>
-                            </td>
-                        {% endif %}
-                    {% endfor %}
-                </tr>
-            {% endfor %}
-        </table>
+{% if error_message or not crossword_grid %}
+    <div class="generation-error" role="alert">
+        <p class="eyebrow">LET’S TRY THAT AGAIN</p>
+        <h2>There was a problem generating the puzzle.</h2>
+        {% if generation_error_message %}<p>{{ generation_error_message }}</p>{% endif %}
+        <a href="{% url 'crossword:home' %}" class="text-link">Try again. <span aria-hidden="true">↗</span></a>
     </div>
-    {% endif %}  
-</div>
+{% else %}
+    {{ crossword_grid|json_script:"solution-grid-data" }}
+    {{ across_clues|json_script:"across-clues-data" }}
+    {{ down_clues|json_script:"down-clues-data" }}
+    {{ category|json_script:"category-data" }}
+    {{ progress_grid|json_script:"progress-grid-data" }}
+    {% if saved_id %}{{ saved_id|json_script:"saved-crossword-id" }}{% endif %}
+    <section class="puzzle-page" aria-labelledby="puzzle-title">
+        <header class="puzzle-header">
+            <div class="puzzle-heading">
+                <h1 id="puzzle-title" tabindex="-1">{{ category }}</h1>
+                <p class="puzzle-meta"><span>{{ across_clues|length }} across · {{ down_clues|length }} down</span><span class="meta-divider" aria-hidden="true">/</span><span id="puzzle-progress">Ready when you are</span></p>
+            </div>
+            <div class="puzzle-actions" aria-label="Puzzle controls">
+                <button id="auto-check-btn" class="auto-check-btn {% if not from_saved %}is-on{% endif %}" type="button" aria-pressed="{% if from_saved %}false{% else %}true{% endif %}"><span class="toggle-track" aria-hidden="true"></span>Auto check</button>
+                <button id="reveal-solution-btn" class="button button-secondary" type="button">Reveal solution</button>
+                {% if user.is_authenticated %}
+                    <button id="save-crossword-btn" class="button button-primary" type="button" data-save-url="{% url 'crossword:save_crossword' %}">Save progress</button>
+                {% else %}
+                    <a href="{% url 'login' %}" class="button button-primary" data-save-login>Log in to save <span aria-hidden="true">↗</span></a>
+                {% endif %}
+            </div>
+        </header>
+        <div class="puzzle-workspace">
+            <section class="puzzle-board" aria-label="Crossword grid">
+                <div class="active-clue-bar" aria-live="polite" aria-atomic="true"><span id="active-clue-number" class="active-clue-number" aria-hidden="true">↗</span><p id="active-clue-text">Choose a square to begin.</p></div>
+                <div class="grid-viewport" tabindex="0" role="region" aria-label="Crossword. Scroll to see more of a large puzzle.">
+                    <table class="crossword-table" aria-label="{{ category }} crossword" style="--columns: {{ crossword_grid.0|length }}">
+                        <tbody>
+                        {% for row in crossword_grid %}
+                            <tr>
+                            {% for cell in row %}
+                                {% if cell.letter == '-' %}
+                                    <td class="black-square" aria-hidden="true"></td>
+                                {% else %}
+                                    <td class="white-square" data-across-number="{{ cell.across_number|default_if_none:'' }}" data-down-number="{{ cell.down_number|default_if_none:'' }}">
+                                        <div class="cell">
+                                            {% if cell.label %}<span class="corner-number" aria-hidden="true">{{ cell.label }}</span>{% endif %}
+                                            <input type="text" maxlength="1" class="crossword-input" data-answer="{{ cell.letter|upper }}" data-across-number="{{ cell.across_number|default_if_none:'' }}" data-down-number="{{ cell.down_number|default_if_none:'' }}" aria-label="Row {{ forloop.parentloop.counter }}, column {{ forloop.counter }}{% if cell.across_number %}, {{ cell.across_number }} across{% endif %}{% if cell.down_number %}, {{ cell.down_number }} down{% endif %}" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
+                                        </div>
+                                    </td>
+                                {% endif %}
+                            {% endfor %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="board-caption"><span><span class="keyboard-key" aria-hidden="true">↑↓←→</span> Arrow keys to move</span></div>
+                <p id="puzzle-complete" class="puzzle-complete" role="status" hidden>Beautifully done. Every word in its place.</p>
+            </section>
+            <aside class="clues-panel" aria-label="Crossword clues">
+                <div class="clues-panel-heading"><h2>Clues</h2></div>
+                <div class="wordList">
+                    <section class="across-clues" aria-labelledby="across-heading">
+                        <h3 id="across-heading"><span aria-hidden="true">→</span> Across <small>{{ across_clues|length }}</small></h3>
+                        <ol>
+                        {% for clue in across_clues|dictsort:"number" %}
+                            <li class="clue-item" data-direction="across" data-clue-number="{{ clue.number }}"><button type="button" class="clue-button" aria-label="{{ clue.number }} across: {{ clue.clue }}"><span class="clue-number">{{ clue.number }}</span><span class="clue-text">{{ clue.clue }}</span></button></li>
+                        {% empty %}<li class="no-clues">No across clues in this puzzle.</li>{% endfor %}
+                        </ol>
+                    </section>
+                    <section class="down-clues" aria-labelledby="down-heading">
+                        <h3 id="down-heading"><span aria-hidden="true">↓</span> Down <small>{{ down_clues|length }}</small></h3>
+                        <ol>
+                        {% for clue in down_clues|dictsort:"number" %}
+                            <li class="clue-item" data-direction="down" data-clue-number="{{ clue.number }}"><button type="button" class="clue-button" aria-label="{{ clue.number }} down: {{ clue.clue }}"><span class="clue-number">{{ clue.number }}</span><span class="clue-text">{{ clue.clue }}</span></button></li>
+                        {% empty %}<li class="no-clues">No down clues in this puzzle.</li>{% endfor %}
+                        </ol>
+                    </section>
+                </div>
+            </aside>
+        </div>
+    </section>
+{% endif %}

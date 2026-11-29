@@ -1,44 +1,65 @@
 {% extends "crossword/base.html" %}
 {% load static %}
 
-{% block content %}
-<link rel="stylesheet" href="{% static 'css/saved_list.css' %}">
+{% block title %}Saved puzzles | Play It Your Way{% endblock %}
 
-<div class="saved-crosswords-page">
-    <h2>Saved Crosswords</h2>
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/saved_list.css' %}?v=20261119-redesign">
+{% endblock %}
+
+{% block content %}
+<section class="saved-crosswords-page" aria-labelledby="saved-heading">
+    <header class="saved-page-header">
+        <div>
+            <p class="eyebrow">Your personal collection</p>
+            <h1 id="saved-heading" class="page-heading">Saved for another moment.</h1>
+            <p class="page-intro">A few familiar clues. A little unfinished business. Pick up wherever you left off.</p>
+        </div>
+        <a class="button button-primary" href="{% url 'crossword:home' %}">New puzzle <span aria-hidden="true">+</span></a>
+    </header>
 
     {% if crosswords %}
-        <div class="sort-bar">
-            <label for="sort-select">Sort by:</label>
-            <select id="sort-select" onchange="window.location.href='?sort=' + this.value">
-                <option value="newest" {% if current_sort == "newest" %}selected{% endif %}>Newest first</option>
-                <option value="oldest" {% if current_sort == "oldest" %}selected{% endif %}>Oldest first</option>
-                <option value="az" {% if current_sort == "az" %}selected{% endif %}>Category A–Z</option>
-                <option value="za" {% if current_sort == "za" %}selected{% endif %}>Category Z–A</option>
-            </select>
+        <div class="collection-toolbar">
+            <p class="collection-count"><strong>{{ crosswords|length }}</strong> puzzle{{ crosswords|length|pluralize }} in your collection</p>
+            <form method="get" class="sort-bar">
+                <label for="sort-select">Sort by</label>
+                <select id="sort-select" name="sort" onchange="this.form.submit()">
+                    <option value="newest" {% if current_sort == "newest" %}selected{% endif %}>Newest first</option>
+                    <option value="oldest" {% if current_sort == "oldest" %}selected{% endif %}>Oldest first</option>
+                    <option value="az" {% if current_sort == "az" %}selected{% endif %}>Category A–Z</option>
+                    <option value="za" {% if current_sort == "za" %}selected{% endif %}>Category Z–A</option>
+                </select>
+                <noscript><button class="button button-secondary" type="submit">Sort</button></noscript>
+            </form>
         </div>
+
         <ul class="saved-crossword-list">
             {% for cw in crosswords %}
-                <li>
-                    <div class="left">
-                        <strong>{{ cw.category }}:</strong>
-                        <span>saved on {{ cw.created_at|date:"M d, Y H:i" }}</span>
+                <li class="saved-puzzle-row">
+                    <span class="saved-puzzle-number" aria-hidden="true">{% if forloop.counter < 10 %}0{% endif %}{{ forloop.counter }}</span>
+                    <div class="saved-puzzle-info">
+                        <h2><a href="{% url 'crossword:load_saved_crossword' cw.id %}">{{ cw.category|default:"Untitled puzzle" }}</a></h2>
+                        <p>Saved <time datetime="{{ cw.created_at|date:'c' }}">{{ cw.created_at|date:"M j, Y" }}</time><span aria-hidden="true"> · </span>{{ cw.solution_grid|length }} × {{ cw.solution_grid.0|length }} grid</p>
                     </div>
                     <div class="saved-buttons">
-                        <a class="open-link" href="{% url 'crossword:load_saved_crossword' cw.id %}">Open</a>
-                        <form method="POST" 
-                            action="{% url 'crossword:delete_saved_crossword' cw.id %}" 
-                            class="delete-form"
-                            onsubmit="return confirm('Delete this crossword?')">
+                        <a class="button button-secondary" href="{% url 'crossword:load_saved_crossword' cw.id %}" aria-label="Continue {{ cw.category|default:'untitled puzzle' }}">Continue <span aria-hidden="true">→</span></a>
+                        <form method="post" action="{% url 'crossword:delete_saved_crossword' cw.id %}" class="delete-form" onsubmit="return confirm('Delete this saved puzzle? This cannot be undone.')">
                             {% csrf_token %}
-                            <button type="submit" class="delete-link">Delete</button>
+                            <button type="submit" class="button button-quiet delete-link" aria-label="Delete {{ cw.category|default:'untitled puzzle' }}">Delete</button>
                         </form>
                     </div>
                 </li>
             {% endfor %}
         </ul>
+        <p class="collection-endnote">There’s always room for one more good puzzle.</p>
     {% else %}
-        <p>You don’t have any saved crosswords.</p>
+        <div class="collection-empty">
+            <div class="empty-puzzle-mark" aria-hidden="true"><span>P</span><span>A</span><span>U</span><span>S</span><span>E</span></div>
+            <p class="eyebrow">A fresh page</p>
+            <h2>Your collection starts here.</h2>
+            <p>Make a crossword about something you love, then save your progress. It will be waiting here when you’re ready.</p>
+            <a class="button button-primary" href="{% url 'crossword:home' %}">Create your first puzzle <span aria-hidden="true">→</span></a>
+        </div>
     {% endif %}
-</div>
+</section>
 {% endblock %}

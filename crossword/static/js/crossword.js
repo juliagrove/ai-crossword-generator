@@ -1,552 +1,440 @@
-// crossword/static/js/crossword.js
-const PENDING_RESTORE_KEY = 'crossword_pending_restore';
-
-function savePuzzleStateToLocalStorage() {
-    const container = document.getElementById('crossword-container');
-    if (!container || !container.querySelector('.crossword-table')) return;
-
-    try {
-        localStorage.setItem(PENDING_RESTORE_KEY, JSON.stringify({
-            html: container.innerHTML,
-            progressGrid: buildProgressGrid(),
-        }));
-    } catch (e) {
-        console.warn('Could not save crossword to localStorage', e);
-    }
-}
-
-function applyProgressGrid(progressGrid) {
-    const rows = Array.from(document.querySelectorAll(".crossword-table tr"));
-    rows.forEach((rowEl, r) => {
-        const cells = Array.from(rowEl.querySelectorAll("td"));
-        cells.forEach((td, c) => {
-            const input = td.querySelector("input.crossword-input");
-            if (!input) return;
-            if (r < progressGrid.length && Array.isArray(progressGrid[r]) && c < progressGrid[r].length) {
-                const val = progressGrid[r][c];
-                if (val && typeof val === "string") {
-                    input.value = val.toUpperCase();
-                }
-            }
-        });
-    });
-}
-
-// Returns true if state was restored, so callers can skip redundant inits.
-function restoreFromLocalStorageIfPresent() {
-    const raw = localStorage.getItem(PENDING_RESTORE_KEY);
-    if (!raw) return false;
-
-    try {
-        const { html, progressGrid } = JSON.parse(raw);
-
-        const container = document.getElementById('crossword-container');
-        if (!container) return false;
-
-        localStorage.removeItem(PENDING_RESTORE_KEY);
-
-        container.innerHTML = html;
-
-        if (Array.isArray(progressGrid) && progressGrid.length > 0) {
-            applyProgressGrid(progressGrid);
-        }
-
-        crosswordCompleted = false;
-        crosswordSaved = false;
-        currentSavedCrosswordId = null;
-        initAutoCheck();
-        initClueHoverHighlight();
-        initCellHoverClueHighlight();
-        updatePlayLink();
-        updatePuzzleButtons();
-        return true;
-    } catch (e) {
-        console.warn('Could not restore crossword from localStorage', e);
-        localStorage.removeItem(PENDING_RESTORE_KEY);
-        return false;
-    }
-}
-
-function updatePuzzleButtons() {
-    const hasCrossword = !!getCrosswordDataFromDom();
-    const display = hasCrossword ? 'inline-block' : 'none';
-    const autoCheck = document.getElementById('auto-check-btn');
-    const reveal = document.getElementById('reveal-solution-btn');
-    const saveBtn = document.getElementById('save-crossword-btn');
-    if (autoCheck) autoCheck.style.display = display;
-    if (reveal) reveal.style.display = display;
-    if (saveBtn) saveBtn.style.display = display;
-    const loginLink = document.getElementById('login-link');
-    if (loginLink) loginLink.textContent = hasCrossword ? 'Login to Save Progress!' : 'Login / Sign up';
-}
-
-function updatePlayLink() {
-    const link = document.getElementById('play-link');
-    if (!link) return;
-    link.textContent = getCrosswordDataFromDom() ? 'New Puzzle' : 'Play';
-}
-
-function submitCrosswordForm(form) {
-    const formData = new FormData(form);
-    const spinner = document.getElementById('loading-spinner');
-    const loadingText = document.getElementById('loading-text');
-    const container = document.getElementById('crossword-container');
-
-    spinner.style.display = 'block';
-    loadingText.style.display = 'block';
-    container.innerHTML = '';
-
-    fetch(form.action, {
-        method: 'POST',
-        body: formData,
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-    })
-    .then(response => response.text())
-    .then(html => {
-        container.innerHTML = html;
-        spinner.style.display = 'none';
-        loadingText.style.display = 'none';
-        crosswordCompleted = false;
-        crosswordSaved = false;
-        currentSavedCrosswordId = null;
-
-        restoreProgressGridIfPresent();
-        initAutoCheck();
-        initClueHoverHighlight();
-        initCellHoverClueHighlight();
-        updatePlayLink();
-        updatePuzzleButtons();
-    })
-    .catch(err => {
-        console.error(err);
-        spinner.style.display = 'none';
-        loadingText.style.display = 'none';
-    });
-}
-
-function initCrosswordPage() {
-    const form = document.getElementById('crosswordForm');
-    if (!form) return;
-
-    form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        const hasCrossword = !!getCrosswordDataFromDom();
-        const isAuthenticated = !!document.getElementById("unsaved-crossword-modal");
-        if (hasCrossword && isAuthenticated && !crosswordSaved) {
-            showUnsavedModal(() => submitCrosswordForm(form));
-        } else if (hasCrossword && !isAuthenticated) {
-            showProgressLostModal(() => submitCrosswordForm(form));
-        } else {
-            submitCrosswordForm(form);
-        }
-    });
-}
-
-let crosswordCompleted = false;
-
-function showConfetti() {
-    if (!window.confetti) {
-        alert("🎉 Congrats, you completed the puzzle!");
-        return;
-    }
-    const duration = 2 * 1000; // 2 seconds
-    const animationEnd = Date.now() + duration;
-    const defaults = {
-        startVelocity: 50,
-        spread: 360,
-        ticks: 90,
-        zIndex: 1000
-    };
-
-    function randomInRange(min, max) {
-        return Math.random() * (max - min) + min;
-    }
-
-    const interval = setInterval(function () {
-        const timeLeft = animationEnd - Date.now();
-
-        if (timeLeft <= 0) {
-            return clearInterval(interval);
-        }
-        // left side
-        confetti({
-            ...defaults,
-            particleCount: 100,
-            origin: { x: randomInRange(0.1, 0.4), y: Math.random() - 0.2 }
-        });
-        // right side
-        confetti({
-            ...defaults,
-            particleCount: 100,
-            origin: { x: randomInRange(0.5, 0.9), y: Math.random() - 0.2 }
-        });
-        
-    }, 250);
-}
-
-function checkCrosswordComplete() {
-    const inputs = document.querySelectorAll(".crossword-input");
-
-    for (const input of inputs) {
-        const expected = (input.dataset.answer || "").toUpperCase().trim();
-        const value = (input.value || "").toUpperCase().trim();
-        
-        if (!expected) continue;
-        
-        if (value !== expected) {
-            return;
-        }
-    }
-    if (!crosswordCompleted) {
-        crosswordCompleted = true;
-        showConfetti();
-    }
-}
-
-function initCellHoverClueHighlight() {
-    const cells = document.querySelectorAll(".white-square");
-
-    cells.forEach(td => {
-        td.addEventListener("mouseenter", () => {
-            const acrossNumber = td.dataset.acrossNumber;
-            const downNumber = td.dataset.downNumber;
-            const direction = acrossNumber ? "across" : "down";
-            const clueNumber = acrossNumber || downNumber;
-            if (!clueNumber) return;
-
-            setWordHighlight(direction, clueNumber, true);
-        });
-
-        td.addEventListener("mouseleave", () => {
-            const acrossNumber = td.dataset.acrossNumber;
-            const downNumber = td.dataset.downNumber;
-            const direction = acrossNumber ? "across" : "down";
-            const clueNumber = acrossNumber || downNumber;
-            if (!clueNumber) return;
-
-            setWordHighlight(direction, clueNumber, false);
-        });
-    });
-}
-
-
-function initClueHoverHighlight() {
-    const clueItems = document.querySelectorAll(".clue-item");
-
-    clueItems.forEach(li => {
-        const direction = li.dataset.direction;
-        const clueNumber = li.dataset.clueNumber;
-
-        li.addEventListener("mouseenter", () => {
-            setWordHighlight(direction, clueNumber, true);
-        });
-
-        li.addEventListener("mouseleave", () => {
-            setWordHighlight(direction, clueNumber, false);
-        });
-    });
-}
-
-// Helper: highlight both the word AND its clue
-function setWordHighlight(direction, clueNumber, shouldHighlight) {
-    if (!clueNumber) return;
-
-    // highlight cells
-    const cellSelector =
-        direction === "across"
-            ? `.white-square[data-across-number="${clueNumber}"]`
-            : `.white-square[data-down-number="${clueNumber}"]`;
-
-    document.querySelectorAll(cellSelector).forEach(td => {
-        if (shouldHighlight) {
-            td.classList.add("highlighted");
-        } else {
-            td.classList.remove("highlighted");
-        }
-    });
-
-    // highlight clue
-    const clueSelector = `.clue-item[data-direction="${direction}"][data-clue-number="${clueNumber}"]`;
-    const clue = document.querySelector(clueSelector);
-    if (clue) {
-        if (shouldHighlight) {
-            clue.classList.add("highlighted-clue");
-        } else {
-            clue.classList.remove("highlighted-clue");
-        }
-    }
-}
-// handles Auto Check + auto move cells
-function initAutoCheck() {
-    const inputs = Array.from(document.querySelectorAll(".crossword-input"));
-    const button = document.getElementById("auto-check-btn");
-    if (!button || !inputs.length) return;
-
-    let autoCheck = button.classList.contains("is-on");
-    let currentDirection = "across";
-
-    // ----- AUTO CHECk -----
-    function styleInput(input) {
-        const correct = (input.dataset.answer || "").toUpperCase();
-        const val = (input.value || "").toUpperCase();
-
-        if (!val) {
-            input.style.color = "black";
-            input.style.fontWeight = "normal";
-        } else if (val === correct) {
-            input.style.color = "black";
-            input.style.fontWeight = "bold";
-        } else {
-            input.style.color = "red";
-            input.style.fontWeight = "bold";
-        }
-    }
-
-    function checkAllInputs() {
-        inputs.forEach(styleInput);
-    }
-
-    function resetStyles() {
-        inputs.forEach(input => {
-            input.style.color = "black";
-            input.style.fontWeight = "normal";
-        });
-    }
-
-    function updateButtonUI() {
-        if (autoCheck) {
-            button.classList.add("is-on");
-            button.textContent = "AUTO CHECK";
-            checkAllInputs();
-        } else {
-            button.classList.remove("is-on");
-            button.textContent = "AUTO CHECK";
-            resetStyles();
-        }
-    }
-
-    button.addEventListener("click", () => {
-        autoCheck = !autoCheck;
-        updateButtonUI();
-    });
-
-    updateButtonUI();
-    // ----- NAVIGATION MAPS -----
-    // meta for each input
-    const metaByEl = new Map();
-    const acrossMap = new Map();
-    const downMap = new Map();
-
-    inputs.forEach((input, index) => {
-        const across = input.dataset.acrossNumber || null;
-        const down = input.dataset.downNumber || null;
-        const meta = { el: input, index, across, down };
-
-        metaByEl.set(input, meta);
-
-        if (across) {
-            if (!acrossMap.has(across)) acrossMap.set(across, []);
-            acrossMap.get(across).push(meta);
-        }
-        if (down) {
-            if (!downMap.has(down)) downMap.set(down, []);
-            downMap.get(down).push(meta);
-        }
-    });
-
-    // Build next/prev lookup tables
-    const nextAcross = new Map();
-    const prevAcross = new Map();
-    acrossMap.forEach(list => {
-        list.sort((a, b) => a.index - b.index);
-        for (let i = 0; i < list.length; i++) {
-            const curr = list[i].el;
-            const prev = i > 0 ? list[i - 1].el : null;
-            const next = i < list.length - 1 ? list[i + 1].el : null;
-            if (next) nextAcross.set(curr, next);
-            if (prev) prevAcross.set(curr, prev);
-        }
-    });
-
-    const nextDown = new Map();
-    const prevDown = new Map();
-    downMap.forEach(list => {
-        list.sort((a, b) => a.index - b.index);
-        for (let i = 0; i < list.length; i++) {
-            const curr = list[i].el;
-            const prev = i > 0 ? list[i - 1].el : null;
-            const next = i < list.length - 1 ? list[i + 1].el : null;
-            if (next) nextDown.set(curr, next);
-            if (prev) prevDown.set(curr, prev);
-        }
-    });
-
-    function getNextCell(current, direction) {
-        const meta = metaByEl.get(current);
-        if (!meta) return null;
-
-        if (direction === "across") {
-            if (meta.across && nextAcross.has(current)) return nextAcross.get(current);
-            if (meta.down && nextDown.has(current)) return nextDown.get(current);
-        } else if (direction === "down") {
-            if (meta.down && nextDown.has(current)) return nextDown.get(current);
-            if (meta.across && nextAcross.has(current)) return nextAcross.get(current);
-        }
-        return null;
-    }
-
-    function getPrevCell(current, direction) {
-        const meta = metaByEl.get(current);
-        if (!meta) return null;
-
-        if (direction === "across") {
-            if (meta.across && prevAcross.has(current)) return prevAcross.get(current);
-            if (meta.down && prevDown.has(current)) return prevDown.get(current);
-        } else if (direction === "down") {
-            if (meta.down && prevDown.has(current)) return prevDown.get(current);
-            if (meta.across && prevAcross.has(current)) return prevAcross.get(current);
-        }
-        return null;
-    }
-
-    // ----- INPUT HANDLERS -----
-    inputs.forEach(input => {
-        input.addEventListener("input", () => {
-            let val = (input.value || "").toUpperCase();
-
-            // prevent spaces as cell input
-            if (val === " ") {
-                input.value = "";
-                return;
-            }
-
-            // keep only one character (last typed)
-            if (val.length > 1) {
-                val = val.slice(-1);
-            }
-            input.value = val;
-
-            const meta = metaByEl.get(input);
-            if (!meta) return;
-
-            if (meta.across && !meta.down) {
-                currentDirection = "across";
-            } else if (meta.down && !meta.across) {
-                currentDirection = "down";
-            } 
-            // if intersection cell, dont change direction
-
-            if (autoCheck) {
-                styleInput(input);
-            }
-
-            // auto move if a character was entered
-            if (val !== "") {
-                const next = getNextCell(input, currentDirection);
-                if (next) next.focus();
-            }
-            checkCrosswordComplete();
-        });
-
-        input.addEventListener("keydown", (e) => {
-            if (e.key === "Backspace" && input.value === "") {
-                const prev = getPrevCell(input, currentDirection);
-                if (prev) {
-                    e.preventDefault();
-                    prev.focus();
-                    prev.value = "";
-                    if (autoCheck) styleInput(prev);
-                }
-            }
-        });
-    });
-}
-
- //helpers
-function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== "") {
-        const cookies = document.cookie.split(";");
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.substring(0, name.length + 1) === name + "=") {
-                cookieValue = decodeURIComponent(
-                    cookie.substring(name.length + 1)
-                );
-                break;
-            }
-        }
-    }
-    return cookieValue;
-}
-
-// Build a 2D array from the current DOM grid
-function buildProgressGrid() {
-    const rows = Array.from(
-        document.querySelectorAll(".crossword-table tr")
-    );
-
-    return rows.map((row) => {
-        const cells = Array.from(row.querySelectorAll("td"));
-        return cells.map((td) => {
-            const input = td.querySelector("input.crossword-input");
-
-            if (!input) {
-                // black square
-                return "-";
-            }
-
-            const val = input.value.toUpperCase();
-            return val || "";
-        });
-    });
+// Crossword UI: generation, keyboard play, progress, and account handoff.
+const PENDING_RESTORE_KEY = "crossword_pending_restore";
+let currentPlayer = null;
+let currentSavedCrosswordId = null;
+let crosswordSaved = false;
+let savedSnapshot = null;
+let pendingAction = null;
+let activeModal = null;
+let modalTrigger = null;
+let toastTimer;
+
+function readJson(id, fallback = null) {
+    const element = document.getElementById(id);
+    if (!element) return fallback;
+    try { return JSON.parse(element.textContent); }
+    catch { return fallback; }
 }
 
 function getCrosswordDataFromDom() {
-    const solutionEl = document.getElementById("solution-grid-data");
-    const acrossEl = document.getElementById("across-clues-data");
-    const downEl = document.getElementById("down-clues-data");
-    const categoryEl = document.getElementById("category-data");
-
-    if (!solutionEl || !acrossEl || !downEl || !categoryEl) {
-        return null;
-    }
-
+    const solutionGrid = readJson("solution-grid-data");
+    if (!Array.isArray(solutionGrid) || !solutionGrid.length) return null;
     return {
-        solutionGrid: JSON.parse(solutionEl.textContent),
-        acrossClues: JSON.parse(acrossEl.textContent),
-        downClues: JSON.parse(downEl.textContent),
-        category: JSON.parse(categoryEl.textContent),
+        solutionGrid,
+        acrossClues: readJson("across-clues-data", []),
+        downClues: readJson("down-clues-data", []),
+        category: readJson("category-data", ""),
     };
 }
 
-// --- Save logic ---
+function buildProgressGrid() {
+    return Array.from(document.querySelectorAll(".crossword-table tr"), row =>
+        Array.from(row.querySelectorAll("td"), cell => {
+            const input = cell.querySelector(".crossword-input");
+            return input ? input.value.toUpperCase() : "-";
+        })
+    );
+}
 
-let crosswordSaved = false;
-let currentSavedCrosswordId = null;
+function applyProgressGrid(progressGrid) {
+    if (!Array.isArray(progressGrid)) return;
+    document.querySelectorAll(".crossword-table tr").forEach((row, r) => {
+        row.querySelectorAll("td").forEach((cell, c) => {
+            const input = cell.querySelector(".crossword-input");
+            const value = progressGrid[r]?.[c];
+            if (input && typeof value === "string") input.value = value.toUpperCase().slice(0, 1);
+        });
+    });
+}
 
-async function saveCrosswordToServer() {
-    const saveBtn = document.getElementById("save-crossword-btn");
-    const saveUrl = saveBtn ? saveBtn.dataset.saveUrl : null;
-    if (!saveUrl) {
-        showInfoModal("Save is only available when logged in.");
+function updatePageState() {
+    const data = getCrosswordDataFromDom();
+    document.body.classList.toggle("has-puzzle", !!data);
+    const playLink = document.getElementById("play-link");
+    if (playLink) playLink.textContent = data ? "New puzzle" : "Create a puzzle";
+    document.title = data ? data.category + " · Play It Your Way" : document.title;
+}
+
+function savePuzzleStateToLocalStorage() {
+    const container = document.getElementById("crossword-container");
+    if (!container?.querySelector(".crossword-table")) return;
+    try {
+        // Keep the rendered grid so a trip through login never loses a puzzle.
+        localStorage.setItem(PENDING_RESTORE_KEY, JSON.stringify({
+            version: 2,
+            html: container.innerHTML,
+            progressGrid: buildProgressGrid(),
+        }));
+    } catch {
+        showToast("Your browser couldn’t keep this puzzle for after login.");
+    }
+}
+
+function restoreFromLocalStorageIfPresent() {
+    const container = document.getElementById("crossword-container");
+    if (!container || getCrosswordDataFromDom()) return false;
+    try {
+        const raw = localStorage.getItem(PENDING_RESTORE_KEY);
+        if (!raw) return false;
+        const state = JSON.parse(raw);
+        if (state.version !== 2 || typeof state.html !== "string" || !Array.isArray(state.progressGrid)) {
+            localStorage.removeItem(PENDING_RESTORE_KEY);
+            showToast("This puzzle preview uses an older layout. Please create a new puzzle.");
+            return false;
+        }
+        container.innerHTML = state.html;
+        if (!getCrosswordDataFromDom()) {
+            container.replaceChildren();
+            localStorage.removeItem(PENDING_RESTORE_KEY);
+            return false;
+        }
+        container.querySelectorAll(".puzzle-heading .eyebrow, .clues-panel-heading > span, .puzzle-footnote").forEach(el => el.remove());
+        // Account controls must reflect the current session, not the saved markup.
+        const actions = container.querySelector(".puzzle-actions");
+        actions?.querySelectorAll("#save-crossword-btn, [data-save-login]").forEach(el => el.remove());
+        if (actions) {
+            const signedIn = document.body.dataset.authenticated === "true";
+            const control = document.createElement(signedIn ? "button" : "a");
+            control.className = "button button-primary";
+            if (signedIn) {
+                control.type = "button";
+                control.id = "save-crossword-btn";
+                control.dataset.saveUrl = document.body.dataset.saveUrl;
+                control.textContent = "Save progress";
+            } else {
+                control.href = document.body.dataset.loginUrl;
+                control.dataset.saveLogin = "";
+                control.textContent = "Log in to save ↗";
+            }
+            actions.append(control);
+        }
+        container.querySelector("#saved-crossword-id")?.remove();
+        applyProgressGrid(state.progressGrid);
+        localStorage.removeItem(PENDING_RESTORE_KEY);
+        return true;
+    } catch {
+        try { localStorage.removeItem(PENDING_RESTORE_KEY); } catch { /* Storage may be blocked. */ }
         return false;
     }
+}
 
-    const data = getCrosswordDataFromDom();
-    if (!data) return false;
-
-    const progressGrid = buildProgressGrid();
-    const csrftoken = getCookie("csrftoken");
-
+async function submitCrosswordForm(form) {
+    const topic = form.elements.user_input;
+    topic.value = topic.value.trim();
+    if (!topic.value) { topic.focus(); return; }
+    const container = document.getElementById("crossword-container");
+    const loading = document.getElementById("loading-state");
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    document.body.classList.add("is-generating");
+    container.setAttribute("aria-busy", "true");
+    loading.hidden = false;
+    currentPlayer?.destroy();
+    currentPlayer = null;
+    container.replaceChildren();
+    updatePageState();
+    window.scrollTo({ top: 0, behavior: "instant" });
     try {
-        const response = await fetch(saveUrl, {
+        const response = await fetch(form.action, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRFToken": csrftoken,
-                "X-Requested-With": "XMLHttpRequest",
-            },
+            body: new FormData(form),
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+        });
+        // Our error responses contain a rendered message and a correlation header.
+        if (!response.ok && !response.headers.has("X-Crossword-Generation-ID")) {
+            throw new Error("Generation request failed");
+        }
+        container.innerHTML = await response.text();
+        initializePuzzle();
+        document.getElementById("puzzle-title")?.focus({ preventScroll: true });
+    } catch {
+        const error = document.createElement("div");
+        error.className = "generation-error";
+        error.setAttribute("role", "alert");
+        const heading = document.createElement("h2");
+        heading.textContent = "We couldn’t connect to your puzzle.";
+        const explanation = document.createElement("p");
+        explanation.textContent = "Please check your connection and try again. Your topic is still here.";
+        error.append(heading, explanation);
+        container.replaceChildren(error);
+    } finally {
+        loading.hidden = true;
+        submit.disabled = false;
+        container.removeAttribute("aria-busy");
+        document.body.classList.remove("is-generating");
+        updatePageState();
+    }
+}
+
+function showCompletionAnimation() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
+
+    const overlay = document.createElement("div");
+    overlay.className = "completion-confetti";
+    overlay.setAttribute("aria-hidden", "true");
+    document.body.append(overlay);
+
+    const colors = ["#356653", "#86a878", "#d1aa57", "#e5cf97", "#81a8aa"];
+    const animations = [];
+    for (let i = 0; i < 72; i++) {
+        const piece = document.createElement("i");
+        const fromLeft = i % 2 === 0;
+        piece.style.left = fromLeft ? "15%" : "85%";
+        piece.style.top = "70%";
+        piece.style.backgroundColor = colors[i % colors.length];
+        overlay.append(piece);
+        const drift = (120 + Math.random() * window.innerWidth * .35) * (fromLeft ? 1 : -1);
+        const rise = -(window.innerHeight * (.45 + Math.random() * .3));
+        const rotation = 360 + Math.random() * 720;
+        animations.push(piece.animate([
+            { transform: "translate3d(0, 0, 0) rotate(0deg)", opacity: 0 },
+            { transform: `translate3d(${drift * .6}px, ${rise}px, 0) rotate(${rotation * .4}deg)`, opacity: 1, offset: .4 },
+            { transform: `translate3d(${drift}px, ${window.innerHeight * .4}px, 0) rotate(${rotation}deg)`, opacity: 0 },
+        ], { duration: 2000 + Math.random() * 800, delay: Math.random() * 200, easing: "ease-out", fill: "both" }));
+    }
+
+    const cleanup = () => {
+        animations.forEach(animation => animation.cancel());
+        overlay.remove();
+    };
+    Promise.allSettled(animations.map(animation => animation.finished)).then(cleanup);
+    return cleanup;
+}
+
+class CrosswordPlayer {
+    constructor() {
+        this.abort = new AbortController();
+        this.inputs = Array.from(document.querySelectorAll(".crossword-input"));
+        // Reopening an already completed puzzle should not repeat the celebration.
+        this.hasCelebrated = this.inputs.length > 0 && this.inputs.every(input => input.value.toUpperCase() === input.dataset.answer.toUpperCase());
+        this.stopCelebration = null;
+        this.table = document.querySelector(".crossword-table");
+        this.viewport = document.querySelector(".grid-viewport");
+        this.autoButton = document.getElementById("auto-check-btn");
+        this.autoCheck = this.autoButton.classList.contains("is-on");
+        this.direction = "across";
+        this.selectedInput = null;
+        this.revealed = false;
+        this.words = { across: new Map(), down: new Map() };
+        const on = (element, type, handler) => element.addEventListener(type, handler, { signal: this.abort.signal });
+
+        this.inputs.forEach(input => {
+            for (const direction of ["across", "down"]) {
+                const number = input.dataset[direction + "Number"];
+                if (number) {
+                    if (!this.words[direction].has(number)) this.words[direction].set(number, []);
+                    this.words[direction].get(number).push(input);
+                }
+            }
+            on(input, "focus", () => {
+                this.selectCell(input);
+                input.select();
+            });
+            on(input, "click", () => input.select());
+            on(input, "input", () => {
+                input.value = input.value.toUpperCase().replace(/\s/g, "").slice(-1);
+                this.onChange();
+                if (input.value) this.moveWithinWord(input, 1);
+            });
+            on(input, "keydown", event => this.onKeyDown(event, input));
+            on(input.closest("td"), "mouseenter", () => this.highlight(input, true));
+            on(input.closest("td"), "mouseleave", () => this.highlight(input, false));
+        });
+
+        document.querySelectorAll(".clue-item").forEach(clue => {
+            const direction = clue.dataset.direction;
+            const number = clue.dataset.clueNumber;
+            on(clue, "click", () => {
+                const word = this.words[direction].get(number);
+                if (!word?.length) return;
+                this.direction = direction;
+                const input = word.find(cell => !cell.value) || word[0];
+                this.selectCell(input, direction);
+                input.focus({ preventScroll: true });
+                this.revealCell(input);
+                // Keep both the selected square and its clue in view on narrow screens.
+                if (this.viewport.getBoundingClientRect().bottom < 0) {
+                    this.viewport.scrollIntoView({ block: "center", behavior: "instant" });
+                }
+            });
+            on(clue, "mouseenter", () => this.highlightWord(direction, number, true));
+            on(clue, "mouseleave", () => this.highlightWord(direction, number, false));
+        });
+        on(this.autoButton, "click", () => {
+            this.autoCheck = !this.autoCheck;
+            this.update();
+        });
+        this.resizeObserver = new ResizeObserver(() => this.fitGrid());
+        this.resizeObserver.observe(this.viewport);
+        this.fitGrid();
+        const firstClue = document.querySelector(".clue-item");
+        if (firstClue) {
+            const direction = firstClue.dataset.direction;
+            const firstInput = this.words[direction].get(firstClue.dataset.clueNumber)?.[0];
+            if (firstInput) {
+                this.selectCell(firstInput, direction);
+                this.revealCell(firstInput);
+            }
+        }
+        this.update();
+    }
+
+    destroy() {
+        this.abort.abort();
+        this.resizeObserver.disconnect();
+        this.stopCelebration?.();
+    }
+
+    fitGrid() {
+        const style = getComputedStyle(this.viewport);
+        const available = this.viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2;
+        const columns = this.table.rows[0]?.cells.length || 1;
+        const size = Math.max(32, Math.min(72, Math.floor(available / columns)));
+        this.table.style.setProperty("--cell-size", size + "px");
+        if (this.selectedInput) this.revealCell(this.selectedInput);
+    }
+
+    selectCell(input, direction = this.direction) {
+        if (!input.dataset[direction + "Number"]) direction = direction === "across" ? "down" : "across";
+        this.direction = direction;
+        this.selectedInput = input;
+        const number = input.dataset[direction + "Number"];
+        document.querySelectorAll(".selected-word, .selected-clue").forEach(el => el.classList.remove("selected-word", "selected-clue"));
+        document.querySelectorAll(".clue-button[aria-current]").forEach(el => el.removeAttribute("aria-current"));
+        (this.words[direction].get(number) || []).forEach(cell => cell.closest("td").classList.add("selected-word"));
+        const clue = document.querySelector('.clue-item[data-direction="' + direction + '"][data-clue-number="' + number + '"]');
+        if (clue) {
+            clue.classList.add("selected-clue");
+            clue.querySelector("button").setAttribute("aria-current", "true");
+            document.getElementById("active-clue-number").textContent = number + (direction === "across" ? " →" : " ↓");
+            document.getElementById("active-clue-text").textContent = clue.querySelector(".clue-text").textContent;
+        }
+    }
+
+    revealCell(input) {
+        const square = input.getBoundingClientRect();
+        const viewport = this.viewport.getBoundingClientRect();
+        this.viewport.scrollTo({
+            top: this.viewport.scrollTop + square.top - viewport.top - this.viewport.clientHeight / 2,
+            left: this.viewport.scrollLeft + square.left - viewport.left - this.viewport.clientWidth / 2,
+            behavior: "instant",
+        });
+    }
+
+    highlight(input, value) {
+        const direction = input.dataset[this.direction + "Number"] ? this.direction : (this.direction === "across" ? "down" : "across");
+        this.highlightWord(direction, input.dataset[direction + "Number"], value);
+    }
+
+    highlightWord(direction, number, value) {
+        (this.words[direction].get(number) || []).forEach(input => input.closest("td").classList.toggle("highlighted", value));
+        document.querySelector('.clue-item[data-direction="' + direction + '"][data-clue-number="' + number + '"]')?.classList.toggle("highlighted-clue", value);
+    }
+
+    moveWithinWord(input, offset) {
+        const word = this.words[this.direction].get(input.dataset[this.direction + "Number"]);
+        const next = word?.[word.indexOf(input) + offset];
+        if (next) next.focus();
+        return next;
+    }
+
+    onKeyDown(event, input) {
+        const arrows = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] };
+        if (arrows[event.key]) {
+            event.preventDefault();
+            const [dr, dc] = arrows[event.key];
+            const td = input.closest("td");
+            let r = td.parentElement.rowIndex + dr;
+            let c = td.cellIndex + dc;
+            const direction = dr ? "down" : "across";
+            this.selectCell(input, direction);
+            while (r >= 0 && r < this.table.rows.length && c >= 0 && c < this.table.rows[r].cells.length) {
+                const next = this.table.rows[r].cells[c].querySelector("input");
+                if (next) { this.direction = direction; next.focus(); break; }
+                r += dr;
+                c += dc;
+            }
+        } else if (event.key === " ") {
+            event.preventDefault();
+            this.selectCell(input, this.direction === "across" ? "down" : "across");
+        } else if (event.key === "Backspace" && !input.value) {
+            event.preventDefault();
+            const previous = this.moveWithinWord(input, -1);
+            if (previous) { previous.value = ""; this.onChange(); }
+        }
+    }
+
+    onChange() {
+        crosswordSaved = savedSnapshot !== null && JSON.stringify(buildProgressGrid()) === savedSnapshot;
+        this.update();
+    }
+
+    update() {
+        this.autoButton.classList.toggle("is-on", this.autoCheck);
+        this.autoButton.setAttribute("aria-pressed", String(this.autoCheck));
+        let filled = 0;
+        let correct = 0;
+        for (const input of this.inputs) {
+            const hasValue = !!input.value;
+            const isCorrect = input.value.toUpperCase() === input.dataset.answer.toUpperCase();
+            if (hasValue) filled++;
+            if (isCorrect) correct++;
+            input.classList.toggle("is-incorrect", this.autoCheck && hasValue && !isCorrect);
+            input.classList.toggle("is-correct", this.autoCheck && hasValue && isCorrect);
+            if (this.autoCheck && hasValue && !isCorrect) input.setAttribute("aria-invalid", "true");
+            else input.removeAttribute("aria-invalid");
+        }
+        const complete = this.inputs.length > 0 && correct === this.inputs.length;
+        const progress = document.getElementById("puzzle-progress");
+        progress.textContent = complete ? (this.revealed ? "Solution revealed" : "Puzzle complete") :
+            filled ? Math.round(filled / this.inputs.length * 100) + "% filled · " + filled + " of " + this.inputs.length + " squares" : "Ready when you are";
+        const notice = document.getElementById("puzzle-complete");
+        notice.hidden = !complete;
+        notice.textContent = this.revealed ? "The full solution, every word in its place." : "Beautifully done. Every word in its place.";
+        if (complete && !this.hasCelebrated) {
+            this.hasCelebrated = true;
+            this.stopCelebration = showCompletionAnimation();
+        }
+        const saveButton = document.getElementById("save-crossword-btn");
+        if (saveButton && !saveButton.disabled) saveButton.textContent = crosswordSaved ? "Progress saved ✓" : "Save progress";
+    }
+
+    reveal() {
+        this.revealed = true;
+        this.inputs.forEach(input => { input.value = input.dataset.answer.toUpperCase(); });
+        this.onChange();
+    }
+}
+
+function initializePuzzle(restored = false) {
+    currentPlayer?.destroy();
+    currentPlayer = null;
+    currentSavedCrosswordId = readJson("saved-crossword-id");
+    crosswordSaved = !!currentSavedCrosswordId;
+    if (!getCrosswordDataFromDom()) { updatePageState(); return; }
+    if (!restored) applyProgressGrid(readJson("progress-grid-data", []));
+    savedSnapshot = crosswordSaved ? JSON.stringify(buildProgressGrid()) : null;
+    currentPlayer = new CrosswordPlayer();
+    updatePageState();
+}
+
+function getCookie(name) {
+    const cookie = document.cookie.split(";").map(part => part.trim()).find(part => part.startsWith(name + "="));
+    return cookie ? decodeURIComponent(cookie.slice(name.length + 1)) : "";
+}
+
+async function saveCrosswordToServer() {
+    const button = document.getElementById("save-crossword-btn");
+    const data = getCrosswordDataFromDom();
+    if (!button || !data) return false;
+    if (button.disabled) return false;
+    const progressGrid = buildProgressGrid();
+    button.disabled = true;
+    button.textContent = "Saving…";
+    try {
+        const response = await fetch(button.dataset.saveUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": getCookie("csrftoken"), "X-Requested-With": "XMLHttpRequest" },
             body: JSON.stringify({
                 category: data.category,
                 solution_grid: data.solutionGrid,
@@ -556,262 +444,122 @@ async function saveCrosswordToServer() {
                 saved_crossword_id: currentSavedCrosswordId,
             }),
         });
-
+        if (!response.ok) throw new Error("Save failed");
         const json = await response.json();
-
-        if (json.success) {
-            crosswordSaved = true;
-            currentSavedCrosswordId = json.id;
-            showToast("Crossword successfully saved!");
-            return true;
-        } else {
-            alert("Failed to save crossword: " + (json.error || "Unknown error"));
-            return false;
-        }
-    } catch (err) {
-        console.error(err);
-        alert("Network error while saving crossword.");
+        if (!json.success) throw new Error("Save failed");
+        currentSavedCrosswordId = json.id;
+        savedSnapshot = JSON.stringify(progressGrid);
+        crosswordSaved = JSON.stringify(buildProgressGrid()) === savedSnapshot;
+        showToast("Your place is saved. Come back anytime.");
+        return true;
+    } catch {
+        showToast("We couldn’t save your progress. Please try again.");
         return false;
+    } finally {
+        button.disabled = false;
+        currentPlayer?.update();
     }
 }
 
-// --- Event delegation for Save / Reveal buttons ---
+function showToast(message) {
+    const toast = document.getElementById("save-toast");
+    clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.classList.add("save-toast--visible");
+    toastTimer = setTimeout(() => toast.classList.remove("save-toast--visible"), 4000);
+}
 
-document.addEventListener("click", async (event) => {
-    const target = event.target;
+function openModal(id, action = null) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modalTrigger = document.activeElement;
+    activeModal = modal;
+    pendingAction = action;
+    modal.hidden = false;
+    document.body.classList.add("modal-open");
+    document.querySelectorAll(".site-header, .site-main, .site-footer").forEach(el => { el.inert = true; });
+    (modal.querySelector(".modal-actions .button-secondary") || modal.querySelector(".modal-actions button"))?.focus();
+}
 
-    // Reveal grid button
-    if (target && target.id === "reveal-solution-btn") {
-        const revealModal = document.getElementById("reveal-confirm-modal");
-        if (revealModal) revealModal.style.display = "flex";
+function closeModal() {
+    if (!activeModal) return;
+    activeModal.hidden = true;
+    activeModal = null;
+    pendingAction = null;
+    document.body.classList.remove("modal-open");
+    document.querySelectorAll(".site-header, .site-main, .site-footer").forEach(el => { el.inert = false; });
+    if (modalTrigger?.isConnected) modalTrigger.focus({ preventScroll: true });
+    modalTrigger = null;
+}
+
+function confirmPendingAction() {
+    const action = pendingAction;
+    closeModal();
+    action?.();
+}
+
+function guardNavigation(action) {
+    if (!getCrosswordDataFromDom()) { action(); return; }
+    if (document.body.dataset.authenticated === "true") {
+        if (!crosswordSaved) { openModal("unsaved-crossword-modal", action); return; }
+    } else {
+        openModal("progress-lost-modal", action);
         return;
     }
+    action();
+}
 
-    // Save crossword button (navbar)
-    if (target && target.id === "save-crossword-btn") {
+document.addEventListener("click", async event => {
+    const target = event.target.closest("button, a");
+    if (!target) return;
+    if (target.matches("#login-link, [data-save-login]")) {
+        savePuzzleStateToLocalStorage();
+    } else if (target.id === "reveal-solution-btn") {
+        openModal("reveal-confirm-modal");
+    } else if (target.id === "reveal-modal-confirm-btn") {
+        closeModal();
+        currentPlayer?.reveal();
+    } else if (target.id === "save-crossword-btn") {
         await saveCrosswordToServer();
-        return;
+    } else if (target.matches("#progress-lost-confirm-btn, #modal-continue-btn")) {
+        confirmPendingAction();
+    } else if (target.id === "modal-save-btn") {
+        target.disabled = true;
+        const saved = await saveCrosswordToServer();
+        target.disabled = false;
+        if (saved) confirmPendingAction();
+    } else if (target.matches(".modal-close, #info-modal-ok-btn, #progress-lost-cancel-btn, #reveal-modal-cancel-btn")) {
+        closeModal();
+    } else if (target.matches("#play-link, #saved-crosswords-link, [data-home-link], [data-leave-link]")) {
+        if (getCrosswordDataFromDom()) {
+            event.preventDefault();
+            guardNavigation(() => { window.location.href = target.href; });
+        }
     }
 });
 
-// --- Info modal ---
+document.addEventListener("click", event => {
+    if (event.target === activeModal) closeModal();
+});
 
-function showToast(message) {
-    const toast = document.getElementById('save-toast');
-    if (!toast) return;
-    toast.textContent = message;
-    toast.classList.add('save-toast--visible');
-    setTimeout(() => toast.classList.remove('save-toast--visible'), 2000);
-}
-
-function showInfoModal(message) {
-    const modal = document.getElementById("info-modal");
-    const msg = document.getElementById("info-modal-message");
-    if (!modal || !msg) { alert(message); return; }
-    msg.textContent = message;
-    modal.style.display = "flex";
-}
-
-(function initInfoModal() {
-    const modal = document.getElementById("info-modal");
-    if (!modal) return;
-
-    function closeModal() { modal.style.display = "none"; }
-
-    document.getElementById("info-modal-close-btn").addEventListener("click", closeModal);
-    document.getElementById("info-modal-ok-btn").addEventListener("click", closeModal);
-    modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
-})();
-
-// --- Reveal confirm modal ---
-
-(function initRevealModal() {
-    const modal = document.getElementById("reveal-confirm-modal");
-    if (!modal) return;
-
-    const confirmBtn = document.getElementById("reveal-modal-confirm-btn");
-    const cancelBtn = document.getElementById("reveal-modal-cancel-btn");
-    const closeBtn = document.getElementById("reveal-modal-close-btn");
-
-    function closeModal() {
-        modal.style.display = "none";
+document.addEventListener("keydown", event => {
+    if (!activeModal) return;
+    if (event.key === "Escape") { event.preventDefault(); closeModal(); }
+    if (event.key === "Tab") {
+        const elements = Array.from(activeModal.querySelectorAll("button:not([disabled]), a[href]"));
+        const first = elements[0];
+        const last = elements[elements.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }
-
-    function revealSolution() {
-        closeModal();
-        const overlay = document.getElementById("reveal-loading-overlay");
-        if (overlay) overlay.style.display = "flex";
-
-        setTimeout(() => {
-            const inputs = Array.from(document.querySelectorAll(".crossword-input"));
-            inputs.forEach((input) => {
-                const correct = (input.dataset.answer || "").toUpperCase();
-                input.value = correct;
-                const evt = new Event("input", { bubbles: true });
-                input.dispatchEvent(evt);
-            });
-            if (overlay) overlay.style.display = "none";
-        }, 300);
-    }
-
-    confirmBtn.addEventListener("click", revealSolution);
-    cancelBtn.addEventListener("click", closeModal);
-    closeBtn.addEventListener("click", closeModal);
-    modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
-})();
-
-// --- Progress lost modal (unauthenticated users) ---
-
-let showProgressLostModal = () => {};
-
-(function initProgressLostModal() {
-    const modal = document.getElementById("progress-lost-modal");
-    if (!modal) return;
-
-    let pendingAction = null;
-
-    showProgressLostModal = function(onContinue) {
-        pendingAction = onContinue;
-        modal.style.display = "flex";
-    };
-
-    function closeModal() {
-        modal.style.display = "none";
-        pendingAction = null;
-    }
-
-    document.getElementById("progress-lost-confirm-btn").addEventListener("click", () => {
-        const action = pendingAction;
-        closeModal();
-        if (action) action();
-    });
-
-    document.getElementById("progress-lost-cancel-btn").addEventListener("click", closeModal);
-    document.getElementById("progress-lost-close-btn").addEventListener("click", closeModal);
-    modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
-
-    const playLink = document.getElementById("play-link");
-    if (playLink) {
-        playLink.addEventListener("click", (e) => {
-            if (getCrosswordDataFromDom()) {
-                e.preventDefault();
-                showProgressLostModal(() => { window.location.href = playLink.href; });
-            }
-        });
-    }
-})();
-
-// --- Unsaved crossword modal ---
-
-let showUnsavedModal = () => {};
-
-(function initUnsavedModal() {
-    const modal = document.getElementById("unsaved-crossword-modal");
-    const modalSaveBtn = document.getElementById("modal-save-btn");
-    const modalContinueBtn = document.getElementById("modal-continue-btn");
-    const modalCloseBtn = document.getElementById("modal-close-btn");
-
-    if (!modal) return;
-
-    let pendingAction = null;
-
-    showUnsavedModal = function(onContinue) {
-        pendingAction = onContinue;
-        modal.style.display = "flex";
-    };
-
-    function closeModal() {
-        modal.style.display = "none";
-        pendingAction = null;
-    }
-
-    function interceptNavIfUnsaved(link, e) {
-        if (getCrosswordDataFromDom() && !crosswordSaved) {
-            e.preventDefault();
-            showUnsavedModal(() => { window.location.href = link.href; });
-        }
-    }
-
-    const savedCrosswordsLink = document.getElementById("saved-crosswords-link");
-    if (savedCrosswordsLink) {
-        savedCrosswordsLink.addEventListener("click", (e) => interceptNavIfUnsaved(savedCrosswordsLink, e));
-    }
-
-    const playLink = document.getElementById("play-link");
-    if (playLink) {
-        playLink.addEventListener("click", (e) => interceptNavIfUnsaved(playLink, e));
-    }
-
-
-    modalCloseBtn.addEventListener("click", closeModal);
-
-    modalSaveBtn.addEventListener("click", async () => {
-        await saveCrosswordToServer();
-        const action = pendingAction;
-        closeModal();
-        if (action) action();
-    });
-
-    modalContinueBtn.addEventListener("click", () => {
-        const action = pendingAction;
-        closeModal();
-        if (action) action();
-    });
-
-    modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
-})();
-
-function restoreProgressGridIfPresent() {
-    const progressEl = document.getElementById("progress-grid-data");
-    if (!progressEl) return;
-
-    let progressGrid;
-    try {
-        progressGrid = JSON.parse(progressEl.textContent);
-    } catch (e) {
-        console.warn("Could not parse progress grid", e);
-        return;
-    }
-    if (!Array.isArray(progressGrid) || progressGrid.length === 0) {
-        return;
-    }
-
-    const rows = Array.from(document.querySelectorAll(".crossword-table tr"));
-
-    rows.forEach((rowEl, r) => {
-        const cells = Array.from(rowEl.querySelectorAll("td"));
-        cells.forEach((td, c) => {
-            const input = td.querySelector("input.crossword-input");
-            if (!input) return;
-
-            if (
-                r < progressGrid.length &&
-                Array.isArray(progressGrid[r]) &&
-                c < progressGrid[r].length
-            ) {
-                const val = progressGrid[r][c];
-                if (val && typeof val === "string") {
-                    input.value = val.toUpperCase();
-                }
-            }
-        });
-    });
-}
+});
 
 document.addEventListener("DOMContentLoaded", () => {
-    const savedIdEl = document.getElementById("saved-crossword-id");
-    if (savedIdEl) {
-        try { currentSavedCrosswordId = JSON.parse(savedIdEl.textContent); } catch {}
-    }
-
-    initCrosswordPage();
     const restored = restoreFromLocalStorageIfPresent();
-    if (!restored) {
-        restoreProgressGridIfPresent();
-        initAutoCheck();
-        initClueHoverHighlight();
-        initCellHoverClueHighlight();
-    }
-    updatePlayLink();
-    updatePuzzleButtons();
+    initializePuzzle(restored);
+    const form = document.getElementById("crosswordForm");
+    form?.addEventListener("submit", event => {
+        event.preventDefault();
+        guardNavigation(() => submitCrosswordForm(form));
+    });
 });

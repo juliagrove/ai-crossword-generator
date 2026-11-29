@@ -1,11 +1,5 @@
 {% extends "crossword/base.html" %}
-
-{% block title %}Crossword | AI Crossword Generator{% endblock %}
-
+{% block title %}{{ category|default:"Crossword" }} · Play It Your Way{% endblock %}
 {% block content %}
-    <main>
-        <div id="crossword-container">
-            {% include "crossword/crossword_partial.html" %}
-        </div>
-    </main>
+    <div id="crossword-container">{% include "crossword/crossword_partial.html" %}</div>
 {% endblock %}
