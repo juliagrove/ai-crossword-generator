@@ -123,8 +123,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LLM_API_KEY = os.getenv("LLM_API_KEY")
 
-LLM_PROVIDER = os.getenv("LLM_PROVIDER",)
-LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gemini-2.5-flash")
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "google-genai")
+LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gemini-3.6-flash")
 
 LOGIN_REDIRECT_URL = "crossword:home"
 LOGOUT_REDIRECT_URL = "crossword:home"

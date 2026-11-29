@@ -1,110 +1,229 @@
 .saved-crosswords-page {
-    justify-content: center;
-    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto 60px;
 }
 
-h2 {
-    text-align: center;
-    padding: 40px;
-    margin-top: 50px;
-    margin-bottom: 15px;
-    color:white;
-    font-size: 40px;
-}
-
-.saved-crossword-list li {
+.saved-page-header {
     display: flex;
+    align-items: flex-end;
     justify-content: space-between;
+    gap: 30px;
+    padding: 12px 0 36px;
+}
+
+.saved-page-header .page-intro {
+    max-width: 580px;
+    margin-bottom: 0;
+}
+
+.saved-page-header > .button {
+    flex-shrink: 0;
+    margin-bottom: 3px;
+}
+
+.collection-toolbar {
+    display: flex;
     align-items: center;
-    margin: 0 250px 40px 250px;
-    padding: 30px;
-    background-color: white;
-    color: cadetblue;
-    border-radius: 25px;
-    font-size: 20px;
-    transition: box-shadow 0.25s ease, transform 0.15s ease;
-    cursor: pointer;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 20px 0;
+    border-top: 2px solid var(--ink);
+    border-bottom: 1px solid var(--line);
 }
 
-
-.saved-crosswords-page p {
-    background-color: white;
-    color: cadetblue;
-    font-size: 30px;
-    text-align: center;
-    border-radius: 10px;
-    padding: 20px;
-    margin: 0 200px 0 200px;
-}
-
-.saved-crossword-list li:hover {
-    box-shadow: 0px 5px 14px rgba(0, 0, 0, 0.18);
-    transform: translateY(-2px);
-}
-
-.open-link {
-    color: white;
-    background-color: cadetblue;
-    border-radius: 8px;
-    padding: 10px;
-    text-align: center;
-    margin-left: 10px;
-}
-
-.open-link:hover {
-    color: rgb(191, 188, 188);
-}
-
-.delete-form {
-    display: inline;
+.collection-count {
     margin: 0;
-    padding: 0;
+    color: var(--muted);
+    font-size: 13px;
 }
 
-.delete-link {
-    border: none;
-    color: white;
-    cursor: pointer;
-    padding: 0;
-    font-size: inherit;
-    text-decoration: underline;
-    color: white;
-    background-color: cadetblue;
-    border-radius: 8px;
-    padding: 10px;
-    text-align: center;
-    margin-left: 10px;
-}
-
-.delete-link:hover {
-    color: rgb(191, 188, 188);
-}
-
-.saved-buttons {
-    align-items: right;
+.collection-count strong {
+    color: var(--ink);
+    font-weight: 600;
 }
 
 .sort-bar {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    margin: 0 250px 20px 250px;
-    gap: 10px;
-    color: white;
-    font-size: 16px;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 13px;
 }
 
 .sort-bar select {
-    background-color: white;
-    color: cadetblue;
-    border: none;
-    border-radius: 8px;
-    padding: 8px 12px;
-    font-size: 16px;
+    min-height: 40px;
+    padding: 8px 30px 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background-color: var(--surface);
+    color: var(--ink);
+    font: inherit;
     cursor: pointer;
-    outline: none;
 }
 
-.sort-bar select:hover {
-    box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.15);
+.saved-crossword-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.saved-puzzle-row {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 20px;
+    padding: 28px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.saved-puzzle-number {
+    align-self: start;
+    padding-top: 3px;
+    color: var(--muted);
+    font-family: var(--serif);
+    font-size: 22px;
+    font-style: italic;
+}
+
+.saved-puzzle-info h2 {
+    margin: 0 0 9px;
+    font-family: var(--serif);
+    font-size: 28px;
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.saved-puzzle-info h2 a {
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.saved-puzzle-info h2 a:hover {
+    color: var(--accent);
+}
+
+.saved-puzzle-info p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.saved-puzzle-info p > span {
+    padding: 0 6px;
+}
+
+.saved-buttons {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.delete-form {
+    margin: 0;
+}
+
+.delete-link:hover {
+    color: #923e38;
+    background: #fbefed;
+}
+
+.collection-endnote {
+    margin: 30px 0 0;
+    color: var(--muted);
+    font-family: var(--serif);
+    font-size: 17px;
+    font-style: italic;
+    text-align: center;
+}
+
+.collection-empty {
+    padding: 64px 24px 72px;
+    border-top: 2px solid var(--ink);
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+}
+
+.empty-puzzle-mark {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 30px;
+}
+
+.empty-puzzle-mark span {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 1px solid var(--accent);
+    background: var(--surface);
+    color: var(--accent);
+    font-family: var(--serif);
+    font-size: 21px;
+}
+
+.empty-puzzle-mark span + span {
+    border-left: 0;
+}
+
+.empty-puzzle-mark span:nth-child(3) {
+    background: var(--accent-soft);
+}
+
+.collection-empty h2 {
+    margin: 16px 0;
+    font-family: var(--serif);
+    font-size: clamp(28px, 4vw, 38px);
+    font-weight: 400;
+    letter-spacing: -0.035em;
+}
+
+.collection-empty > p:not(.eyebrow) {
+    max-width: 400px;
+    margin: 0 auto 28px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+@media (max-width: 760px) {
+    .saved-page-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 22px;
+        padding-top: 0;
+    }
+
+    .collection-toolbar {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .sort-bar {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .saved-puzzle-row {
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 14px;
+        padding: 24px 0;
+    }
+
+    .saved-puzzle-info h2 {
+        font-size: 26px;
+    }
+
+    .saved-buttons {
+        grid-column: 2;
+        gap: 8px;
+        margin-top: 5px;
+    }
+
+    .collection-empty {
+        padding: 48px 12px;
+    }
 }

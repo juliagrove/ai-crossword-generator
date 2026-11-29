@@ -1,22 +1,51 @@
 {% extends "crossword/base.html" %}
 {% load static %}
 
+{% block title %}Log in | Play It Your Way{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/login.css' %}?v=20261119-redesign">
+{% endblock %}
+
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/login.css' %}">
-
 <div class="auth-wrapper">
-    <div class="login-container">
-        <h2>Login</h2>
+    <section class="auth-intro" aria-labelledby="auth-intro-title">
+        <p class="eyebrow">A moment for yourself</p>
+        <h1 id="auth-intro-title">Good puzzles.<br>Your own pace.</h1>
+        <p>Pick up where you left off. Your favorite subjects and half-solved clues will be right here.</p>
+        <div class="auth-note">
+            <span class="auth-note-number" aria-hidden="true">01</span>
+            <div>
+                <strong>A collection of your own.</strong>
+                <p>Save your crosswords and come back whenever inspiration strikes.</p>
+            </div>
+        </div>
+        <a class="text-link" href="{% url 'crossword:home' %}">Just here to play? Start a puzzle <span aria-hidden="true">↗</span></a>
+    </section>
 
-        <form method="post">
+    <section class="login-container" aria-labelledby="login-heading">
+        <p class="eyebrow">Welcome back</p>
+        <h2 id="login-heading">Make yourself at home.</h2>
+        <p class="auth-description">Log in to save and revisit your puzzles.</p>
+
+        <form method="post" class="auth-form">
             {% csrf_token %}
-            {{ form.as_p }}
-            <button type="submit">Log in</button>
+            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+            {% if form.non_field_errors %}
+                <div class="auth-errors" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+            {% for field in form %}
+                <div class="form-field{% if field.errors %} has-errors{% endif %}">
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {% if field.help_text %}<div class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</div>{% endif %}
+                    {{ field.errors }}
+                </div>
+            {% endfor %}
+            <button class="button button-primary auth-submit" type="submit">Log in <span aria-hidden="true">→</span></button>
         </form>
 
-        <p class="auth-footer">
-            Don't have an account? <a href="{% url 'signup' %}">Sign up</a>
-        </p>
-    </div>
+        <p class="auth-footer">New around here? <a class="text-link" href="{% url 'signup' %}">Create an account</a></p>
+    </section>
 </div>
 {% endblock %}

@@ -1,134 +1,197 @@
-/* ── Auth page layout ─────────────────────────────────── */
 .auth-wrapper {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
     align-items: center;
-    padding: 20px 16px 60px;
+    gap: clamp(48px, 8vw, 128px);
+    max-width: 1040px;
+    margin: 30px auto 76px;
 }
 
-/* ── Card ──────────────────────────────────────────────── */
+.auth-intro h1 {
+    margin: 20px 0 24px;
+    font-family: var(--serif);
+    font-size: clamp(38px, 4.2vw, 58px);
+    font-weight: 400;
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+}
+
+.auth-intro > p:not(.eyebrow) {
+    max-width: 370px;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1.75;
+}
+
+.auth-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+    max-width: 390px;
+    margin: 34px 0 28px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+}
+
+.auth-note-number {
+    color: var(--accent);
+    font-family: var(--serif);
+    font-size: 30px;
+    line-height: 1;
+}
+
+.auth-note strong {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.auth-note p {
+    margin: 7px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.65;
+}
+
+.auth-intro > .text-link {
+    font-size: 13px;
+}
+
 .login-container {
-    width: 100%;
-    max-width: 400px;
-    background: #fff;
-    padding: 40px 36px 32px;
-    border-radius: 16px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+    min-width: 0;
+    padding: 36px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--surface);
 }
 
 .login-container h2 {
-    text-align: center;
-    color: cadetblue;
-    font-size: 22px;
-    font-weight: 700;
-    margin: 0 0 24px;
-    letter-spacing: 0.02em;
+    margin: 15px 0 12px;
+    font-family: var(--serif);
+    font-size: 32px;
+    font-weight: 400;
+    line-height: 1.15;
+    letter-spacing: -0.035em;
 }
 
-/* ── Django form.as_p output ───────────────────────────── */
-.login-container form p {
-    margin: 0 0 16px;
+.auth-description {
+    margin: 0 0 30px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.6;
 }
 
-.login-container label {
+.auth-form .form-field {
+    margin-bottom: 20px;
+}
+
+.auth-form label {
     display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
     font-weight: 600;
-    font-size: 14px;
-    color: #444;
-    margin-bottom: 6px;
 }
 
-.login-container input[type="text"],
-.login-container input[type="password"],
-.login-container input[type="email"] {
+.auth-form input:not([type="hidden"]) {
     width: 100%;
-    padding: 11px 14px;
-    border: 1.5px solid #d1d5db;
-    border-radius: 10px;
-    font-size: 15px;
-    font-family: inherit;
-    color: #333;
-    background: #fafafa;
+    min-height: 46px;
     box-sizing: border-box;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    outline: none;
+    padding: 11px 13px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.login-container input[type="text"]:focus,
-.login-container input[type="password"]:focus,
-.login-container input[type="email"]:focus {
-    border-color: cadetblue;
-    box-shadow: 0 0 0 3px rgba(95, 158, 160, 0.18);
-    background: #fff;
+.auth-form input:not([type="hidden"]):focus {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent-soft);
+    outline-offset: 2px;
+    background: var(--surface);
 }
 
-/* ── Help text ─────────────────────────────────────────── */
-.login-container .helptext,
-.login-container span.helptext,
-.login-container ul.helptext,
-.login-container .helptext ul,
-.login-container .helptext li {
+.auth-form .has-errors input {
+    border-color: #a0433f;
+}
+
+.auth-form .helptext {
+    margin-top: 8px;
+    color: var(--muted);
     font-size: 12px;
-    color: #888;
-    margin: 4px 0 0;
-    padding-left: 16px;
+    line-height: 1.6;
 }
 
-/* ── Submit button ─────────────────────────────────────── */
-.login-container button[type="submit"] {
+.auth-form .helptext ul {
+    margin: 6px 0 0;
+    padding-left: 17px;
+}
+
+.auth-errors {
+    margin-bottom: 22px;
+    padding: 12px 14px;
+    border-left: 2px solid #a0433f;
+    background: #fbefed;
+}
+
+.auth-form .errorlist {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+    color: #923e38;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.auth-errors .errorlist {
+    margin: 0;
+}
+
+.auth-submit {
+    display: flex;
+    justify-content: space-between;
     width: 100%;
-    padding: 12px;
-    margin-top: 8px;
-    background-color: cadetblue;
-    color: white;
-    border: 2px solid cadetblue;
-    border-radius: 25px;
-    font-size: 15px;
-    font-family: inherit;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    cursor: pointer;
-    transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease;
+    margin-top: 26px;
 }
 
-.login-container button[type="submit"]:hover {
-    background-color: white;
-    color: cadetblue;
-    box-shadow: 0 4px 12px rgba(95, 158, 160, 0.25);
-    transform: translateY(-1px);
-}
-
-.login-container button[type="submit"]:active {
-    transform: translateY(0);
-}
-
-/* ── Alerts ────────────────────────────────────────────── */
-.alert {
-    border-radius: 8px;
-    padding: 10px 14px;
-    font-size: 14px;
-    margin-top: 8px;
-    margin-bottom: 0;
-    width: 100%;
-    box-sizing: border-box;
-    text-align: center;
-}
-
-/* ── Footer link (inside white card) ──────────────────── */
 .auth-footer {
-    margin-top: 20px;
-    margin-bottom: 0;
+    margin: 26px 0 0;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.8;
     text-align: center;
-    font-size: 14px;
-    color: #555;
 }
 
-.auth-footer a {
-    color: cadetblue;
-    font-weight: 600;
-    text-decoration: none;
-}
+@media (max-width: 760px) {
+    .auth-wrapper {
+        grid-template-columns: minmax(0, 440px);
+        justify-content: center;
+        gap: 30px;
+        margin: 8px auto 40px;
+    }
 
-.auth-footer a:hover {
-    text-decoration: underline;
+    .auth-intro h1 {
+        margin: 14px 0 16px;
+        font-size: 40px;
+    }
+
+    .auth-intro > p:not(.eyebrow) {
+        margin-bottom: 18px;
+        font-size: 14px;
+    }
+
+    .auth-note {
+        display: none;
+    }
+
+    .login-container {
+        padding: 28px 24px;
+    }
+
+    .login-container h2 {
+        font-size: 29px;
+    }
 }

@@ -1,6 +1,5 @@
 from typing import List
 
-from django.conf import settings
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 from langchain.chat_models import init_chat_model
@@ -19,27 +18,50 @@ class WordList(BaseModel):
 
 def _get_llm():
     return init_chat_model(
-        model=getattr(settings, "LLM_MODEL_NAME", "gemini-2.5-flash"),
+        model=getattr(settings, "LLM_MODEL_NAME", "gemini-3.6-flash"),
         model_provider=getattr(settings, "LLM_PROVIDER", "google-genai"),
-        api_key=getattr(settings, f"LLM_API_KEY", None)
+        api_key=getattr(settings, "LLM_API_KEY", None)
     )
 
+
 _PROMPT = ChatPromptTemplate.from_messages([
-    ("system", """You are an expert Crossword Constructor. 
-Your task is to generate a cohesive list of word/clue pairs based on a specific category.
+    ("system", """You are an expert crossword constructor creating
+a themed puzzle.
 
-### GUIDELINES:
-1. **Word Selection**: Ensure words vary in length and are directly relevant to the category: {category}.
-2. **Clue Style**: Write clever, engaging clues. Mix "straight" definitions with occasional wordplay or puns.
-3. **Constraints**:
-    - NO repeating the answer word within the clue.
+Generate word/clue pairs that satisfy these requirements:
 
-### OUTPUT FORMAT:
-Return exactly {num_words} pairs. Focus on high-quality, solvable entries."""),
-    
-    ("human", "Generate a list of {num_words} entries for the category: {category}")
+CATEGORY RELEVANCE
+- Every answer must have a clear, recognizable connection to the category.
+- Every clue must describe the answer in the context of that category.
+- When an answer has multiple meanings, clue its category-specific meaning.
+- Prefer distinctive topic vocabulary over loosely associated general words.
+- Include a balanced selection of concepts, objects, people, places, or
+  activities where appropriate to the category.
+
+ANSWER QUALITY
+- Use familiar, established terms and accurate proper names.
+- Do not invent terms or use obscure abbreviations to fill the list.
+- Use a useful mix of short, medium, and longer answers.
+- Format answers in uppercase using only letters A–Z, removing spaces
+  and punctuation.
+- All answers must be unique after this formatting.
+
+CLUE QUALITY
+- Write concise clues that a general audience can reasonably solve.
+- Make each clue specific enough to distinguish its intended answer.
+- Match the answer's part of speech and singular or plural form.
+- Never include the answer itself or an obvious form of it in the clue.
+- Favor clear definitions; use occasional wordplay only when it remains fair.
+- Avoid vague clues, factual ambiguity, and repetitive phrasing.
+
+Return the requested number of entries using the provided output schema.
+Before responding, check category relevance, answer uniqueness, and count."""),
+
+    ("human", """Category: {category}
+Number of entries: {num_words}
+
+Create exactly {num_words} distinct word/clue pairs for this category.""")
 ])
-
 
 class CrosswordClueGenerator:
     """
