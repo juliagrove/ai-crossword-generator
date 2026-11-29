@@ -9,46 +9,65 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from .observability import error_diagnostics, generation_context, timed_stage
 from .models import SavedCrossword
 from .services.crossword_service import crossword_service
 
 
 def home(request):
-    if request.method == "POST":
-        category = request.POST.get("user_input", "")
-        size = request.POST.get("crossword-size", "small")
+    if request.method != "POST":
+        return render(request, "crossword/home.html")
+
+    category = request.POST.get("user_input", "")
+    size = request.POST.get("crossword-size", "small")
+    with generation_context() as generation_id, timed_stage("request", size=size) as details:
         error_message = None
-        crossword_grid = []
-        across_clues = []
-        down_clues = []
-        
+        generation_error_message = None
+        status_code = 200
+        retry_after = None
+        crossword_grid, across_clues, down_clues = [], [], []
         try:
             crossword_grid, across_clues, down_clues = crossword_service.generate(
                 category, size=size
             )
-
-        except Exception as e:
-            error_message = str(e)
+        except Exception as exc:
+            error_message = str(exc)
+            diagnosis = error_diagnostics(exc)
+            details.update(diagnosis)
+            if diagnosis.get("error_code") == "rate_limited":
+                status_code = 429
+                retry_after = diagnosis.get("retry_after_seconds")
+                generation_error_message = "Puzzle generation is temporarily rate-limited. "
+                generation_error_message += (
+                    f"Please try again in {retry_after} seconds."
+                    if retry_after else "Please wait a little before trying again."
+                )
+            else:
+                status_code = 500
+                generation_error_message = "We couldn’t generate this puzzle. Please try again."
 
         context = {
             "crossword_grid": crossword_grid,
             "across_clues": across_clues,
             "down_clues": down_clues,
             "error_message": error_message,
+            "generation_error_message": generation_error_message,
             "category": category,
             "progress_grid": [],
             "from_saved": False,
         }
-
-        # if request came from fetch on the home page, return ONLY the partial
-        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-            return render(request, "crossword/crossword_partial.html", context)
-
-        # if user hits the url in the browser return full page
-        return render(request, "crossword/crossword.html", context)
-
-    # return the home screen at start
-    return render(request, "crossword/home.html")
+        template = (
+            "crossword/crossword_partial.html"
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest"
+            else "crossword/crossword.html"
+        )
+        with timed_stage("response.render"):
+            response = render(request, template, context, status=status_code)
+        response["X-Crossword-Generation-ID"] = generation_id
+        if retry_after is not None:
+            response["Retry-After"] = str(retry_after)
+        details.update(outcome="error" if error_message else "success", status_code=response.status_code)
+        return response
 
 
 def signup(request):

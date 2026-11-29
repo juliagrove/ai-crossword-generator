@@ -158,7 +158,7 @@
     flex-direction: column;
     height: max(320px, calc(100dvh - 240px));
     padding: 20px;
-    background: var(--surface);
+    background: #e5e6df;
     border: 1px solid var(--line);
     border-top: 0;
     overflow: auto;

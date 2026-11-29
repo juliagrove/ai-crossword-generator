@@ -140,7 +140,10 @@ async function submitCrosswordForm(form) {
             body: new FormData(form),
             headers: { "X-Requested-With": "XMLHttpRequest" },
         });
-        if (!response.ok) throw new Error("Generation request failed");
+        // Our error responses contain a rendered message and a correlation header.
+        if (!response.ok && !response.headers.has("X-Crossword-Generation-ID")) {
+            throw new Error("Generation request failed");
+        }
         container.innerHTML = await response.text();
         initializePuzzle();
         document.getElementById("puzzle-title")?.focus({ preventScroll: true });

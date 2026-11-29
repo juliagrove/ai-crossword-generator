@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#f7f6f2">
     <title>{% block title %}Play It Your Way · Crosswords{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/base.css' %}?v=20261122-simple-home">
-    <link rel="stylesheet" href="{% static 'css/puzzle.css' %}?v=20261122-completion">
+    <link rel="stylesheet" href="{% static 'css/puzzle.css' %}?v=20261122-grid-contrast">
     {% block extra_head %}{% endblock %}
 </head>
 <body data-authenticated="{{ user.is_authenticated|yesno:'true,false' }}" data-save-url="{% url 'crossword:save_crossword' %}" data-login-url="{% url 'login' %}">
@@ -88,6 +88,6 @@
     {% endif %}
     <div id="save-toast" role="status" aria-live="polite"></div>
     {% block extra_scripts %}{% endblock %}
-    <script src="{% static 'js/crossword.js' %}?v=20261122-completion" defer></script>
+    <script src="{% static 'js/crossword.js' %}?v=20261129-rate-limit" defer></script>
 </body>
 </html>

@@ -5,6 +5,7 @@ from itertools import combinations
 from pathlib import Path
 
 from .llm_service import clue_generator
+from crossword.observability import generation_context, log_event, timed_stage
 
 
 class CrosswordService:
@@ -28,18 +29,30 @@ class CrosswordService:
         """
         Public entrypoint: returns (grid, across_clues, down_clues)
         """
-        if os.getenv("USE_SAMPLE_CROSSWORD_DATA", "false").lower() == "true":
-            clues = self._load_sample_data()
-        else:
-            num_words = self._get_num_words(size)
-            clues = self._clue_generator.generate(category, num_words)
+        sample_mode = os.getenv("USE_SAMPLE_CROSSWORD_DATA", "false").lower() == "true"
+        with generation_context(), timed_stage(
+            "generation", size=size, requested_entries=self._get_num_words(size),
+            sample_mode=sample_mode, category_length=len(category),
+        ) as details:
+            if sample_mode:
+                with timed_stage("clues.sample") as sample_details:
+                    clues = self._load_sample_data()
+                    sample_details["entries"] = len(clues)
+            else:
+                clues = self._clue_generator.generate(category, self._get_num_words(size))
 
-        crossword_filled, words_placed = self._build_grid(clues)
-        first_letters, across_clues, down_clues = self._build_clues(clues, words_placed)
-        numbered_grid = self._add_numbers_to_grid(crossword_filled, first_letters)
-        final_grid = self._simplify_grid(numbered_grid)
-
-        return final_grid, across_clues, down_clues
+            with timed_stage("grid.build", candidate_entries=len(clues)) as grid_details:
+                crossword_filled, words_placed = self._build_grid(clues)
+                grid_details.update(placed_entries=len(words_placed), unplaced_entries=len(clues) - len(words_placed))
+            with timed_stage("grid.finalize"):
+                first_letters, across_clues, down_clues = self._build_clues(clues, words_placed)
+                numbered_grid = self._add_numbers_to_grid(crossword_filled, first_letters)
+                final_grid = self._simplify_grid(numbered_grid)
+            details.update(
+                candidate_entries=len(clues), placed_entries=len(words_placed),
+                rows=len(final_grid), columns=len(final_grid[0]) if final_grid else 0,
+            )
+            return final_grid, across_clues, down_clues
 
     def _get_num_words(self, size):
         sizes = {"small": 20, "medium": 50, "large": 80, "XL": 100}
@@ -85,24 +98,31 @@ class CrosswordService:
         best_layout = None
         best_score = None
         seen_orders = set()
-        for attempt in range(self._LAYOUT_ATTEMPTS):
-            first_word = starting_words[attempt % len(starting_words)]
-            remaining = [word for word in words if word != first_word]
-            if attempt == 1:
-                remaining.sort(key=len, reverse=True)
-            elif attempt > 1:
-                rng.shuffle(remaining)
-            order = (first_word, *remaining)
-            if order in seen_orders:
-                continue
-            seen_orders.add(order)
+        with timed_stage("grid.layouts", max_attempts=self._LAYOUT_ATTEMPTS) as details:
+            for attempt in range(self._LAYOUT_ATTEMPTS):
+                first_word = starting_words[attempt % len(starting_words)]
+                remaining = [word for word in words if word != first_word]
+                if attempt == 1:
+                    remaining.sort(key=len, reverse=True)
+                elif attempt > 1:
+                    rng.shuffle(remaining)
+                order = (first_word, *remaining)
+                if order in seen_orders:
+                    continue
+                seen_orders.add(order)
 
-            grid, placed = self._build_grid_attempt(order, grid_size)
-            score = self._layout_score(grid, placed)
-            if best_score is None or score > best_score:
-                best_layout = grid, placed
-                best_score = score
-        return self._repair_layout(*best_layout)
+                grid, placed = self._build_grid_attempt(order, grid_size)
+                score = self._layout_score(grid, placed)
+                if best_score is None or score > best_score:
+                    best_layout = grid, placed
+                    best_score = score
+            details.update(attempts=len(seen_orders), placed_entries=len(best_layout[1]))
+        with timed_stage(
+            "grid.repair", node_limit=self._REPAIR_NODE_LIMIT, max_passes=self._REPAIR_PASSES,
+        ) as details:
+            result = self._repair_layout(*best_layout)
+            details["placed_entries"] = len(result[1])
+            return result
 
     def _word_neighbors(self, grid, placed):
         """Build the word graph from crossing ownership, not touching letters."""
@@ -264,6 +284,7 @@ class CrosswordService:
                     explore(backbone, retained, removed)
             if best_score == previous_score:
                 break
+        log_event("grid.repair.search", nodes_used=self._REPAIR_NODE_LIMIT - nodes_left, budget_exhausted=nodes_left <= 0)
         return best_grid, best_placed
 
     def _build_grid_attempt(self, words, grid_size):

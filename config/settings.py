@@ -125,6 +125,32 @@ LLM_API_KEY = os.getenv("LLM_API_KEY")
 
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "google-genai")
 LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gemini-3.6-flash")
+FALLBACK_MODEL = os.getenv("FALLBACK_MODEL", "").strip()
+# Google interprets this as total attempts: 1 disables SDK retries (0 does not).
+LLM_MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "2"))
+
+# Generation events appear in runserver, Gunicorn, and hosting console logs.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "generation_json": {"()": "crossword.observability.GenerationLogFormatter"},
+    },
+    "handlers": {
+        "generation_console": {
+            "class": "logging.StreamHandler",
+            "formatter": "generation_json",
+            "stream": "ext://sys.stdout",
+        },
+    },
+    "loggers": {
+        "crossword": {
+            "handlers": ["generation_console"],
+            "level": os.getenv("CROSSWORD_LOG_LEVEL", "INFO"),
+            "propagate": False,
+        },
+    },
+}
 
 LOGIN_REDIRECT_URL = "crossword:home"
 LOGOUT_REDIRECT_URL = "crossword:home"

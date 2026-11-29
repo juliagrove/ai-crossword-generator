@@ -1,9 +1,13 @@
+import hashlib
+import logging
 from typing import List
 
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 from langchain.chat_models import init_chat_model
 from django.conf import settings
+
+from crossword.observability import error_diagnostics, generation_context, log_event, timed_stage
 
 
 
@@ -16,11 +20,12 @@ class WordList(BaseModel):
     clues: List[Clue]
 
 
-def _get_llm():
+def _get_llm(model_name=None):
     return init_chat_model(
-        model=getattr(settings, "LLM_MODEL_NAME", "gemini-3.6-flash"),
+        model=model_name or getattr(settings, "LLM_MODEL_NAME", "gemini-3.6-flash"),
         model_provider=getattr(settings, "LLM_PROVIDER", "google-genai"),
-        api_key=getattr(settings, "LLM_API_KEY", None)
+        api_key=getattr(settings, "LLM_API_KEY", None),
+        max_retries=settings.LLM_MAX_RETRIES,
     )
 
 
@@ -70,14 +75,87 @@ class CrosswordClueGenerator:
     """
 
     def __init__(self):
-        self.chain = _PROMPT | _get_llm().with_structured_output(WordList)
+        model = _get_llm()
+        self.chain, self.call_fields = self._configure_model(model)
+        self.fallback_model = settings.FALLBACK_MODEL
+
+    @staticmethod
+    def _configure_model(model):
+        # Capture the actual client configuration once, alongside the chain it built.
+        fields = {
+            "model": model.model,
+            "provider": settings.LLM_PROVIDER,
+            "timeout_seconds": getattr(model, "timeout", None),
+            "max_retries": getattr(model, "max_retries", None),
+            "prompt_fingerprint": hashlib.sha256(
+                _PROMPT.format_prompt(category="", num_words=0).to_string().encode()
+            ).hexdigest()[:12],
+        }
+        chain = _PROMPT | model.with_structured_output(WordList, include_raw=True)
+        return chain, fields
 
     def generate(self, category, num_words):
-        try:
-            result = self.chain.invoke({"category": category, "num_words": num_words})
-            return {clue.word.replace(" ", ""): clue.clue for clue in result.clues}
-        except Exception as e:
-            raise RuntimeError(f"LLM error: {e}")
+        with generation_context():
+            for role in ("primary", "fallback"):
+                try:
+                    if role == "primary":
+                        return self._invoke(self.chain, self.call_fields, category, num_words, role)
+                    # Initialize lazily, after leaving the primary exception handler.
+                    # This also keeps a fallback failure's cause separate from the
+                    # handled primary 429, so a fallback 401/500 stays a 401/500.
+                    with timed_stage(
+                        "llm.fallback", primary_model=self.call_fields["model"],
+                        fallback_model=self.fallback_model,
+                    ):
+                        model = _get_llm(self.fallback_model)
+                        chain, fields = self._configure_model(model)
+                        return self._invoke(chain, fields, category, num_words, role)
+                except Exception as exc:
+                    if role == "primary" and error_diagnostics(exc).get("error_status_code") == 429:
+                        fallback = self.fallback_model
+                        if fallback and fallback.removeprefix("models/") != self.call_fields["model"].removeprefix("models/"):
+                            log_event(
+                                "llm.fallback.selected", level=logging.WARNING,
+                                primary_model=self.call_fields["model"],
+                                fallback_model=fallback, reason="rate_limited",
+                            )
+                            continue
+                        log_event(
+                            "llm.fallback.skipped", level=logging.WARNING,
+                            primary_model=self.call_fields["model"],
+                            reason="not_configured" if not fallback else "same_model",
+                        )
+                    # Preserve the existing error contract and the final cause.
+                    raise RuntimeError(f"LLM error: {exc}") from exc
+
+    def _invoke(self, chain, fields, category, num_words, role):
+        with timed_stage(
+            "llm.call", slow_after_ms=20000,
+            **fields, requested_entries=num_words, model_role=role,
+        ) as details:
+            response = chain.invoke({"category": category, "num_words": num_words})
+            raw = response.get("raw")
+            metadata = getattr(raw, "response_metadata", {}) or {}
+            usage = getattr(raw, "usage_metadata", {}) or {}
+            details.update({
+                "response_model": metadata.get("model_name") or metadata.get("model_version"),
+                "response_id": getattr(raw, "id", None),
+                "finish_reason": metadata.get("finish_reason"),
+                **{key: usage.get(key) for key in ("input_tokens", "output_tokens", "total_tokens")},
+                "reasoning_tokens": (usage.get("output_token_details") or {}).get("reasoning"),
+                "cached_input_tokens": (usage.get("input_token_details") or {}).get("cache_read"),
+            })
+            if response.get("parsing_error") is not None:
+                raise response["parsing_error"]
+            result = response["parsed"]
+            clues = {clue.word.replace(" ", ""): clue.clue for clue in result.clues}
+            details.update(returned_entries=len(result.clues), unique_entries=len(clues))
+            if len(clues) != num_words:
+                log_event(
+                    "llm.entry_count_mismatch", level=logging.WARNING,
+                    requested_entries=num_words, unique_entries=len(clues),
+                )
+            return clues
 
 
 clue_generator = CrosswordClueGenerator()

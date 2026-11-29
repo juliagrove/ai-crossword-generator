@@ -1,9 +1,9 @@
 {% if error_message or not crossword_grid %}
     <div class="generation-error" role="alert">
         <p class="eyebrow">LET’S TRY THAT AGAIN</p>
-        <h2>This puzzle didn’t quite come together.</h2>
-        <p>Please try again, or give another topic a go.</p>
-        <a href="{% url 'crossword:home' %}" class="text-link">Back to the drawing board <span aria-hidden="true">↗</span></a>
+        <h2>There was a problem generating the puzzle.</h2>
+        {% if generation_error_message %}<p>{{ generation_error_message }}</p>{% endif %}
+        <a href="{% url 'crossword:home' %}" class="text-link">Try again. <span aria-hidden="true">↗</span></a>
     </div>
 {% else %}
     {{ crossword_grid|json_script:"solution-grid-data" }}
@@ -53,7 +53,7 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="board-caption"><span><span class="keyboard-key" aria-hidden="true">↑↓←→</span> Arrow keys to move</span><span>Scroll the grid · Select a clue to find your place</span></div>
+                <div class="board-caption"><span><span class="keyboard-key" aria-hidden="true">↑↓←→</span> Arrow keys to move</span></div>
                 <p id="puzzle-complete" class="puzzle-complete" role="status" hidden>Beautifully done. Every word in its place.</p>
             </section>
             <aside class="clues-panel" aria-label="Crossword clues">
