@@ -2,7 +2,7 @@
 {% block content %}
     <section class="home-intro" aria-labelledby="home-title">
         <div class="intro-copy">
-            <h1 id="home-title">Turn a category into a crossword.</h1>
+            <h1 id="home-title">Turn a category into<br> a crossword.</h1>
             <p class="intro-description">Enter a category to generate a puzzle with themed words and clues.</p>
         </div>
     </section>
@@ -13,16 +13,41 @@
                 <label for="user_input">Category</label>
                 <input type="text" maxlength="40" id="user_input" name="user_input" placeholder="e.g. Space, movies, Italian food" required autocomplete="off">
             </div>
-            <div class="form-field size-field">
-                <label for="crossword-size">Puzzle size</label>
-                <select id="crossword-size" name="crossword-size">
-                    <option value="small">Small</option>
-                    <option value="medium">Medium</option>
-                    <option value="large">Large</option>
-                    <option value="XL">Extra large</option>
-                </select>
-            </div>
-            <button type="submit" class="button button-primary generate-button">Generate crossword</button>
+            <fieldset class="size-field">
+                <legend>Puzzle size</legend>
+                <div class="size-options">
+                    <label>
+                        <input type="radio" name="crossword-size" value="small" checked>
+                        <span class="size-choice"><i class="size-grid" style="--divisions: 2" aria-hidden="true"></i><span>Small</span><i class="choice-check" aria-hidden="true">✓</i></span>
+                    </label>
+                    <label>
+                        <input type="radio" name="crossword-size" value="medium">
+                        <span class="size-choice"><i class="size-grid" style="--divisions: 3" aria-hidden="true"></i><span>Medium</span><i class="choice-check" aria-hidden="true">✓</i></span>
+                    </label>
+                    <label>
+                        <input type="radio" name="crossword-size" value="large">
+                        <span class="size-choice"><i class="size-grid" style="--divisions: 4" aria-hidden="true"></i><span>Large</span><i class="choice-check" aria-hidden="true">✓</i></span>
+                    </label>
+                    <label>
+                        <input type="radio" name="crossword-size" value="XL" aria-label="Extra large">
+                        <span class="size-choice"><i class="size-grid" style="--divisions: 5" aria-hidden="true"></i><span>XL</span><i class="choice-check" aria-hidden="true">✓</i></span>
+                    </label>
+                </div>
+            </fieldset>
+            <fieldset class="mode-field">
+                <legend>Generation mode</legend>
+                <div class="mode-switch">
+                    <label>
+                        <input type="radio" name="generation-mode" value="fast" checked>
+                        <span class="mode-choice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m13 3-8 10h7l-1 8 8-11h-7z"/></svg>Fast</span>
+                    </label>
+                    <label>
+                        <input type="radio" name="generation-mode" value="deep">
+                        <span class="mode-choice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>Thorough</span>
+                    </label>
+                </div>
+            </fieldset>
+            <button type="submit" class="button button-primary generate-button">Generate crossword <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
         </form>
     </section>
     <section id="loading-state" class="loading-state" role="status" aria-live="polite" hidden>

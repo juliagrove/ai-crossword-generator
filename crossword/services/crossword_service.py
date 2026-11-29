@@ -25,13 +25,13 @@ class CrosswordService:
     def __init__(self, clue_generator):
         self._clue_generator = clue_generator
 
-    def generate(self, category: str, size: str):
+    def generate(self, category: str, size: str, mode="fast"):
         """
         Public entrypoint: returns (grid, across_clues, down_clues)
         """
         sample_mode = os.getenv("USE_SAMPLE_CROSSWORD_DATA", "false").lower() == "true"
         with generation_context(), timed_stage(
-            "generation", size=size, requested_entries=self._get_num_words(size),
+            "generation", size=size, generation_mode=mode, requested_entries=self._get_num_words(size),
             sample_mode=sample_mode, category_length=len(category),
         ) as details:
             if sample_mode:
@@ -39,7 +39,7 @@ class CrosswordService:
                     clues = self._load_sample_data()
                     sample_details["entries"] = len(clues)
             else:
-                clues = self._clue_generator.generate(category, self._get_num_words(size))
+                clues = self._clue_generator.generate(category, self._get_num_words(size), mode=mode)
 
             with timed_stage("grid.build", candidate_entries=len(clues)) as grid_details:
                 crossword_filled, words_placed = self._build_grid(clues)

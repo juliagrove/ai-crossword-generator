@@ -20,7 +20,10 @@ def home(request):
 
     category = request.POST.get("user_input", "")
     size = request.POST.get("crossword-size", "small")
-    with generation_context() as generation_id, timed_stage("request", size=size) as details:
+    mode = request.POST.get("generation-mode", "fast")
+    if mode not in ("fast", "deep"):
+        return JsonResponse({"error": "Generation mode must be fast or deep."}, status=400)
+    with generation_context() as generation_id, timed_stage("request", size=size, generation_mode=mode) as details:
         error_message = None
         generation_error_message = None
         status_code = 200
@@ -28,7 +31,7 @@ def home(request):
         crossword_grid, across_clues, down_clues = [], [], []
         try:
             crossword_grid, across_clues, down_clues = crossword_service.generate(
-                category, size=size
+                category, size=size, mode=mode
             )
         except Exception as exc:
             error_message = str(exc)

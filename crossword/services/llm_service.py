@@ -6,6 +6,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 from langchain.chat_models import init_chat_model
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 
 from crossword.observability import error_diagnostics, generation_context, log_event, timed_stage
 
@@ -77,6 +78,7 @@ class CrosswordClueGenerator:
     def __init__(self):
         model = _get_llm()
         self.chain, self.call_fields = self._configure_model(model)
+        self.deep_model = settings.DEEP_LLM_MODEL_NAME
         self.fallback_model = settings.FALLBACK_MODEL
 
     @staticmethod
@@ -94,44 +96,54 @@ class CrosswordClueGenerator:
         chain = _PROMPT | model.with_structured_output(WordList, include_raw=True)
         return chain, fields
 
-    def generate(self, category, num_words):
+    def generate(self, category, num_words, mode="fast"):
+        if mode not in ("fast", "deep"):
+            raise ValueError("Generation mode must be fast or deep.")
         with generation_context():
+            # Selection is request-local: concurrent modes never change the shared
+            # fast chain or the globally configured fallback model.
+            primary_chain, primary_fields = self.chain, self.call_fields
             for role in ("primary", "fallback"):
                 try:
                     if role == "primary":
-                        return self._invoke(self.chain, self.call_fields, category, num_words, role)
+                        if mode == "deep":
+                            if not self.deep_model:
+                                raise ImproperlyConfigured("DEEP_LLM_MODEL_NAME is not configured.")
+                            with timed_stage("llm.model.prepare", model=self.deep_model, generation_mode=mode):
+                                primary_chain, primary_fields = self._configure_model(_get_llm(self.deep_model))
+                        return self._invoke(primary_chain, primary_fields, category, num_words, role, mode)
                     # Initialize lazily, after leaving the primary exception handler.
                     # This also keeps a fallback failure's cause separate from the
                     # handled primary 429, so a fallback 401/500 stays a 401/500.
                     with timed_stage(
-                        "llm.fallback", primary_model=self.call_fields["model"],
-                        fallback_model=self.fallback_model,
+                        "llm.fallback", primary_model=primary_fields["model"],
+                        fallback_model=self.fallback_model, generation_mode=mode,
                     ):
                         model = _get_llm(self.fallback_model)
                         chain, fields = self._configure_model(model)
-                        return self._invoke(chain, fields, category, num_words, role)
+                        return self._invoke(chain, fields, category, num_words, role, mode)
                 except Exception as exc:
                     if role == "primary" and error_diagnostics(exc).get("error_status_code") == 429:
                         fallback = self.fallback_model
-                        if fallback and fallback.removeprefix("models/") != self.call_fields["model"].removeprefix("models/"):
+                        if fallback and fallback.removeprefix("models/") != primary_fields["model"].removeprefix("models/"):
                             log_event(
                                 "llm.fallback.selected", level=logging.WARNING,
-                                primary_model=self.call_fields["model"],
-                                fallback_model=fallback, reason="rate_limited",
+                                primary_model=primary_fields["model"],
+                                fallback_model=fallback, reason="rate_limited", generation_mode=mode,
                             )
                             continue
                         log_event(
                             "llm.fallback.skipped", level=logging.WARNING,
-                            primary_model=self.call_fields["model"],
+                            primary_model=primary_fields["model"], generation_mode=mode,
                             reason="not_configured" if not fallback else "same_model",
                         )
                     # Preserve the existing error contract and the final cause.
                     raise RuntimeError(f"LLM error: {exc}") from exc
 
-    def _invoke(self, chain, fields, category, num_words, role):
+    def _invoke(self, chain, fields, category, num_words, role, mode):
         with timed_stage(
             "llm.call", slow_after_ms=20000,
-            **fields, requested_entries=num_words, model_role=role,
+            **fields, requested_entries=num_words, model_role=role, generation_mode=mode,
         ) as details:
             response = chain.invoke({"category": category, "num_words": num_words})
             raw = response.get("raw")

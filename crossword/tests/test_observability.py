@@ -131,7 +131,7 @@ class GenerationLoggingTests(SimpleTestCase):
 
     @override_settings(ALLOWED_HOSTS=['testserver'])
     def test_request_correlates_real_service_stages_and_response_header(self):
-        service = CrosswordService(SimpleNamespace(generate=lambda category, count: {'CAT': 'A pet', 'CAR': 'A vehicle'}))
+        service = CrosswordService(SimpleNamespace(generate=lambda category, count, mode='fast': {'CAT': 'A pet', 'CAR': 'A vehicle'}))
         with patch.dict('os.environ', {'USE_SAMPLE_CROSSWORD_DATA': 'false'}):
             with patch('crossword.views.crossword_service', service):
                 with self.assertLogs('crossword.generation', level='INFO') as captured:

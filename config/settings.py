@@ -125,6 +125,7 @@ LLM_API_KEY = os.getenv("LLM_API_KEY")
 
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "google-genai")
 LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gemini-3.6-flash")
+DEEP_LLM_MODEL_NAME = os.getenv("DEEP_LLM_MODEL_NAME", "").strip()
 FALLBACK_MODEL = os.getenv("FALLBACK_MODEL", "").strip()
 # Google interprets this as total attempts: 1 disables SDK retries (0 does not).
 LLM_MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "2"))

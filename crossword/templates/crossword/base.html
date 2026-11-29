@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#f7f6f2">
     <title>{% block title %}Play It Your Way · Crosswords{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/base.css' %}?v=20261122-simple-home">
+    <link rel="stylesheet" href="{% static 'css/base.css' %}?v=20261129-modern-generator">
     <link rel="stylesheet" href="{% static 'css/puzzle.css' %}?v=20261122-grid-contrast">
     {% block extra_head %}{% endblock %}
 </head>
@@ -51,7 +51,6 @@
     <div id="progress-lost-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="progress-lost-title" hidden>
         <div class="modal-card">
             <button id="progress-lost-close-btn" class="modal-close" aria-label="Close dialog" type="button">×</button>
-            <p class="eyebrow">A fresh start</p>
             <h2 id="progress-lost-title">Ready for a new puzzle?</h2>
             <p>Your progress on this crossword will be lost. Log in to save puzzles and come back to them later.</p>
             <div class="modal-actions">

@@ -265,7 +265,7 @@ class CrosswordPlacementTests(SimpleTestCase):
         service = CrosswordService(generator)
         with patch.dict("os.environ", {"USE_SAMPLE_CROSSWORD_DATA": "false"}):
             grid, across, down = service.generate("Dogs", "small")
-        generator.generate.assert_called_once_with("Dogs", 20)
+        generator.generate.assert_called_once_with("Dogs", 20, mode="fast")
         entries = across + down
         self.assertGreater(len(entries), 1)
         self.assertEqual(len({entry["number"] for entry in entries}), len(entries))
